@@ -26,7 +26,7 @@ services:
     container_name: ams-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"  # Changed to 6380 to avoid conflict
     volumes:
       - redis_data:/data
     networks:

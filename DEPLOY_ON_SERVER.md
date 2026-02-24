@@ -104,11 +104,13 @@ docker-compose ps
 - **Backend API:** http://server-ip:3002 (changed from 3001 to avoid conflicts)
 - **Database Admin:** http://server-ip:8080 (use host=server-ip, port=5433 to connect)
 - **RabbitMQ Admin:** http://server-ip:15672
+- **Redis:** server-ip:6380 (changed from 6379 to avoid conflicts)
 
 **Note:** 
 - PostgreSQL runs on port **5433** externally (changed from 5432)
 - Backend API runs on port **3002** externally (changed from 3001)
 - Frontend runs on port **3100** externally (changed from 3000)
+- Redis runs on port **6380** externally (changed from 6379)
 
 All ports changed to avoid conflicts with existing services on the server.
 
