@@ -1,0 +1,134 @@
+version: '3.8'
+
+# Development Environment with Hot Reload
+# Use: docker-compose -f docker-compose.dev.yml up
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: ams-postgres-dev
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ams_user
+      POSTGRES_PASSWORD: ams_password
+      POSTGRES_DB: applicant_system
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    networks:
+      - ams-dev-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: ams-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - ams-dev-network
+
+  # RabbitMQ Message Broker
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ams-rabbitmq-dev
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ams_user
+      RABBITMQ_DEFAULT_PASS: ams_password
+    volumes:
+      - rabbitmq_dev_data:/var/lib/rabbitmq
+    networks:
+      - ams-dev-network
+
+  # Backend API (Development with Hot Reload)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: ams-backend-dev
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+      - "9229:9229"  # Debugger port
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://ams_user:ams_password@postgres:5432/applicant_system?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RABBITMQ_URL: amqp://ams_user:ams_password@rabbitmq:5672
+      JWT_SECRET: dev-secret-key
+      JWT_EXPIRATION: 7d
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      LLM_MODEL: llama-3.1-70b-versatile
+      FRONTEND_URL: http://localhost:3000
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/prisma:/app/prisma
+      - backend_dev_uploads:/app/uploads
+      - /app/node_modules
+    networks:
+      - ams-dev-network
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+    command: npm run start:dev
+
+  # Frontend Application (Development with Hot Reload)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: ams-frontend-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      NEXT_PUBLIC_OLLAMA_ENDPOINT: ${NEXT_PUBLIC_OLLAMA_ENDPOINT:-http://10.10.10.7:12434}
+      NEXT_PUBLIC_OLLAMA_MODEL: ${NEXT_PUBLIC_OLLAMA_MODEL:-deepseek-r1:32b}
+      NEXT_PUBLIC_GITHUB_TOKEN: ${NEXT_PUBLIC_GITHUB_TOKEN}
+      WATCHPACK_POLLING: true
+    volumes:
+      - ./frontend/app:/app/app
+      - ./frontend/components:/app/components
+      - ./frontend/lib:/app/lib
+      - ./frontend/public:/app/public
+      - ./frontend/data:/app/data
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - ams-dev-network
+    depends_on:
+      - backend
+
+  # Adminer (Database GUI)
+  adminer:
+    image: adminer:latest
+    container_name: ams-adminer-dev
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    networks:
+      - ams-dev-network
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:
+  rabbitmq_dev_data:
+  backend_dev_uploads:
+
+networks:
+  ams-dev-network:
+    driver: bridge

@@ -1,0 +1,32 @@
+# Student Registration System with Fee Calculation
+
+def calculate_fees(course):
+    if course == "CSE":
+        return 50000
+    elif course == "ECE":
+        return 45000
+    elif course == "ME":
+        return 40000
+    elif course == "CE":
+        return 42000
+    else:
+        return 0
+
+# Input student details
+student_id = input("Enter Student ID: ")
+student_name = input("Enter Student Name: ")
+course = input("Enter Course (CSE / ECE / ME / CE): ").upper()
+
+# Calculate fees
+fees = calculate_fees(course)
+
+# Display details
+print("\n--- Student Registration Details ---")
+print("Student ID:", student_id)
+print("Student Name:", student_name)
+print("Course:", course)
+
+if fees > 0:
+    print("Total Fees: ₹", fees)
+else:
+    print("Invalid course selected!")
