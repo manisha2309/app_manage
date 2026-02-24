@@ -24,7 +24,7 @@ if [ $? -eq 0 ]; then
     echo ""
     echo "🌐 Access URLs:"
     echo "   Frontend:  http://$(hostname -I | awk '{print $1}'):3100"
-    echo "   Backend:   http://$(hostname -I | awk '{print $1}'):3002"
+    echo "   Backend:   http://$(hostname -I | awk '{print $1}'):8001"
     echo "   Database:  http://$(hostname -I | awk '{print $1}'):8080"
     echo "   RabbitMQ:  http://$(hostname -I | awk '{print $1}'):15672"
     echo ""

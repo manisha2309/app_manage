@@ -68,7 +68,7 @@ services:
     security_opt:
       - apparmor:unconfined
     ports:
-      - "3002:3001"  # Changed to 3002 to avoid conflict
+      - "8001:3001"  # Changed to 8001 to avoid conflicts
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://ams_user:ams_password@postgres:5432/applicant_system?schema=public
