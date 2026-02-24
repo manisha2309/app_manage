@@ -1,0 +1,383 @@
+{
+  "tutorials": [
+    {
+      "id": "tutorial-001",
+      "name": "Todo App with React",
+      "category": "Web Development",
+      "description": "A simple todo list application built with React. Features include adding, editing, deleting tasks, marking as complete, and local storage persistence. Responsive SPA with drag-and-drop prioritization and progress tracking.",
+      "commonVariations": ["Task Manager", "Todo List", "Task Tracker", "TaskMaster", "Task Organizer", "Daily Tasks", "To-Do Manager"],
+      "semanticIndicators": [
+        "create edit delete tasks",
+        "mark complete",
+        "LocalStorage persist",
+        "drag drop prioritization",
+        "progress tracking visualization",
+        "responsive single page application",
+        "categorize daily tasks",
+        "no backend no authentication",
+        "basic CRUD only"
+      ],
+      "redFlags": [
+        "Uses basic CRUD operations only",
+        "LocalStorage for data persistence",
+        "No backend integration",
+        "No authentication",
+        "Drag-and-drop using react-beautiful-dnd library",
+        "Claims 'responsive SPA' for basic tutorial",
+        "Progress tracking visualizations without real analytics"
+      ],
+      "sources": ["React official tutorial", "FreeCodeCamp", "YouTube tutorials", "Scrimba React course"],
+      "estimatedCompletionTime": "2-4 hours",
+      "skillLevel": "Beginner"
+    },
+    {
+      "id": "tutorial-002",
+      "name": "Weather App using OpenWeatherAPI",
+      "category": "Web Development",
+      "description": "Weather application that fetches data from OpenWeatherMap API. Shows current weather, temperature, humidity, and 5-day forecast for searched cities. Desktop GUI or web interface displaying weather icons and real-time data.",
+      "commonVariations": ["Weather Forecast App", "Climate Checker", "Weather Dashboard", "SkyCast", "WeatherNow", "SkyWatch", "Real-Time Weather Application"],
+      "semanticIndicators": [
+        "OpenWeatherMap API",
+        "fetch real-time weather data",
+        "temperature humidity forecast",
+        "searched cities",
+        "weather icons",
+        "desktop GUI Tkinter",
+        "200000 cities",
+        "99% crash-free",
+        "error handling invalid inputs",
+        "network issues",
+        "user-friendly interface displaying"
+      ],
+      "redFlags": [
+        "Only uses OpenWeatherMap free tier API",
+        "Basic fetch API calls",
+        "No data caching",
+        "Limited to city search",
+        "Claims '200,000+ cities' - that's just OpenWeatherMap API coverage",
+        "'99% crash-free' without production deployment or monitoring",
+        "Error handling for invalid inputs presented as innovation",
+        "Custom weather icons are just API-provided icon codes"
+      ],
+      "sources": ["YouTube tutorials", "Medium articles", "Dev.to guides", "Python Tkinter tutorials"],
+      "estimatedCompletionTime": "3-5 hours",
+      "skillLevel": "Beginner"
+    },
+    {
+      "id": "tutorial-003",
+      "name": "MERN Stack E-commerce",
+      "category": "Full Stack",
+      "description": "E-commerce platform with MongoDB, Express, React, and Node.js. Includes product listings, shopping cart, user authentication with JWT, and Stripe/PayPal payment integration.",
+      "commonVariations": ["Online Shopping Platform", "E-commerce Store", "Shopping Cart Application"],
+      "redFlags": [
+        "Follows exact tutorial structure",
+        "Uses same demo products/images",
+        "No unique features beyond tutorial",
+        "Copy-paste authentication code"
+      ],
+      "sources": ["Traversy Media", "Academind", "FreeCodeCamp MERN tutorials"],
+      "estimatedCompletionTime": "8-12 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-004",
+      "name": "Netflix/YouTube Clone",
+      "category": "Web Development",
+      "description": "Video streaming UI clone with React/Next.js. Uses TMDB API for movie data. Includes authentication, video player, and responsive design mimicking Netflix/YouTube interface.",
+      "commonVariations": ["Netflix UI Clone", "YouTube Clone", "Video Streaming Platform"],
+      "redFlags": [
+        "No actual video hosting/streaming",
+        "Only UI/frontend implementation",
+        "Uses TMDB API for content",
+        "No original backend logic"
+      ],
+      "sources": ["Sonny Sangha", "JavaScript Mastery", "Clever Programmer"],
+      "estimatedCompletionTime": "6-10 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-005",
+      "name": "Chat Application with Socket.io",
+      "category": "Full Stack",
+      "description": "Real-time chat app using Socket.io, Node.js, and React. Features include real-time messaging, typing indicators, user join/leave notifications, and multiple chat rooms.",
+      "commonVariations": ["Real-time Chat App", "Messaging Platform", "Socket Chat"],
+      "redFlags": [
+        "Basic Socket.io implementation",
+        "No message persistence",
+        "No file sharing",
+        "Simple room-based chat only"
+      ],
+      "sources": ["Socket.io official docs", "Web Dev Simplified", "Traversy Media"],
+      "estimatedCompletionTime": "4-6 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-006",
+      "name": "REST API with Node.js/Express",
+      "category": "Backend",
+      "description": "RESTful API using Express and MongoDB. Implements CRUD operations, JWT authentication, data validation with Joi/express-validator, and basic error handling.",
+      "commonVariations": ["Express REST API", "Node.js Backend", "RESTful Service"],
+      "redFlags": [
+        "Follows standard REST patterns only",
+        "No complex business logic",
+        "Basic CRUD endpoints",
+        "Standard JWT implementation"
+      ],
+      "sources": ["FreeCodeCamp", "Traversy Media", "The Net Ninja"],
+      "estimatedCompletionTime": "5-8 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-007",
+      "name": "Blog/CMS with Next.js and Sanity/Contentful",
+      "category": "Full Stack",
+      "description": "Blog platform built with Next.js and headless CMS (Sanity/Contentful). Features include markdown support, image optimization, SEO, comments, and admin dashboard.",
+      "commonVariations": ["Blog Platform", "Content Management System", "Personal Blog"],
+      "redFlags": [
+        "Uses default Sanity/Contentful schema",
+        "Standard blog structure",
+        "No custom CMS features",
+        "Basic markdown rendering"
+      ],
+      "sources": ["Next.js blog tutorials", "Sanity.io guides", "Lee Robinson"],
+      "estimatedCompletionTime": "6-10 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-008",
+      "name": "Food Ordering App",
+      "category": "Full Stack",
+      "description": "Food delivery platform with restaurant listings, menu browsing, cart management, order placement, and payment integration. Often uses React/React Native with Node.js backend.",
+      "commonVariations": ["Food Delivery App", "Restaurant Ordering System", "Swiggy/Zomato Clone"],
+      "redFlags": [
+        "Basic restaurant-menu-cart flow",
+        "No real payment processing",
+        "No delivery tracking",
+        "Standard MERN structure"
+      ],
+      "sources": ["YouTube full-stack tutorials", "Udemy courses", "FreeCodeCamp"],
+      "estimatedCompletionTime": "10-15 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-009",
+      "name": "Social Media Clone (Twitter/Instagram)",
+      "category": "Full Stack",
+      "description": "Social media platform clone with user profiles, posts/tweets, likes, comments, follow/unfollow, and image uploads. Uses Firebase or custom backend.",
+      "commonVariations": ["Twitter Clone", "Instagram Clone", "Social Network"],
+      "redFlags": [
+        "Basic post-like-comment structure",
+        "No recommendation algorithm",
+        "Simple follow/unfollow",
+        "No content moderation"
+      ],
+      "sources": ["Clever Programmer", "Sonny Sangha", "JavaScript Mastery"],
+      "estimatedCompletionTime": "12-20 hours",
+      "skillLevel": "Advanced"
+    },
+    {
+      "id": "tutorial-010",
+      "name": "Expense Tracker/Budget App",
+      "category": "Web Development",
+      "description": "Personal finance tracker with income/expense tracking, categories, charts/graphs for visualization, and budget limits. Often uses Chart.js, JavaFX charts, or other visualization libraries. Desktop or web application with categorical breakdowns and dynamic pie/bar charts.",
+      "commonVariations": ["Expense Manager", "Budget Tracker", "Finance App", "BudgetBuddy", "MoneyManager", "FinanceTracker", "Personal Finance Tracker"],
+      "semanticIndicators": [
+        "tracking income expense",
+        "categorical breakdowns",
+        "charts graphs visualization",
+        "budget limits",
+        "Chart.js JavaFX",
+        "dynamic pie charts bar graphs",
+        "SQLite database",
+        "CRUD operations transaction records",
+        "financial analysis",
+        "desktop app",
+        "engineered"
+      ],
+      "redFlags": [
+        "Basic income/expense CRUD",
+        "Simple Chart.js or JavaFX chart integration",
+        "No bank integration",
+        "LocalStorage or SQLite data persistence",
+        "Claims 'engineered' for basic CRUD operations",
+        "Dynamic charts are library features, not custom work",
+        "SQLite for 'secure' operations is standard, not innovative",
+        "Financial analysis is just displaying library-generated charts"
+      ],
+      "sources": ["Traversy Media", "Web Dev Simplified", "FreeCodeCamp", "Java desktop app tutorials"],
+      "estimatedCompletionTime": "4-6 hours",
+      "skillLevel": "Beginner-Intermediate"
+    },
+    {
+      "id": "tutorial-011",
+      "name": "URL Shortener",
+      "category": "Backend",
+      "description": "URL shortening service with short code generation, redirect functionality, analytics (click count), and optional custom aliases. Uses Node.js/Express with MongoDB/Redis.",
+      "commonVariations": ["Link Shortener", "Bitly Clone", "URL Minifier"],
+      "redFlags": [
+        "Basic hash generation only",
+        "Simple redirect logic",
+        "Basic click counting",
+        "No advanced analytics"
+      ],
+      "sources": ["Backend tutorials", "System design practice", "LeetCode-style projects"],
+      "estimatedCompletionTime": "3-5 hours",
+      "skillLevel": "Intermediate"
+    },
+    {
+      "id": "tutorial-012",
+      "name": "Portfolio Website",
+      "category": "Frontend",
+      "description": "Personal portfolio site with about section, projects showcase, skills display, contact form, and responsive design. Built with React, Next.js, or vanilla HTML/CSS/JS.",
+      "commonVariations": ["Personal Website", "Developer Portfolio", "Resume Site"],
+      "redFlags": [
+        "Template-based design",
+        "Generic sections only",
+        "No unique interactive features",
+        "Basic contact form"
+      ],
+      "sources": ["Web design tutorials", "Template sites", "FreeCodeCamp"],
+      "estimatedCompletionTime": "4-8 hours",
+      "skillLevel": "Beginner-Intermediate"
+    }
+  ],
+  "aiWritingPatterns": [
+    {
+      "id": "ai-001",
+      "category": "Generic Buzzwords",
+      "patterns": [
+        "leveraged cutting-edge technologies",
+        "seamlessly integrated",
+        "robust and scalable solution",
+        "implemented best practices",
+        "enhanced user experience through intuitive design",
+        "optimized performance using industry-standard techniques"
+      ],
+      "redFlags": "Overuse of buzzwords without specific technical details"
+    },
+    {
+      "id": "ai-002",
+      "category": "Vague Accomplishments",
+      "patterns": [
+        "significantly improved performance",
+        "greatly enhanced efficiency",
+        "substantially reduced costs",
+        "dramatically increased user engagement"
+      ],
+      "redFlags": "No specific metrics, percentages, or measurable outcomes"
+    },
+    {
+      "id": "ai-003",
+      "category": "Perfect Grammar/Structure",
+      "patterns": [
+        "Consistent sentence structure across all bullet points",
+        "Perfect grammar with no natural variations",
+        "Overly formal tone throughout",
+        "No personality or voice variations"
+      ],
+      "redFlags": "Too perfect - lacks natural human writing patterns"
+    },
+    {
+      "id": "ai-004",
+      "category": "List-heavy Descriptions",
+      "patterns": [
+        "Every project description ends with tech stack list",
+        "Identical structure: 'Project description. Used: React, Node.js....'",
+        "Skills listed without context of how they were used"
+      ],
+      "redFlags": "Formulaic structure suggests AI generation"
+    },
+    {
+      "id": "ai-005",
+      "category": "Lack of Specificity",
+      "patterns": [
+        "Built a web application",
+        "Developed a mobile app",
+        "Created a system",
+        "Implemented features"
+      ],
+      "redFlags": "Generic verbs without specific technical challenges or solutions"
+    },
+    {
+      "id": "ai-006",
+      "category": "Misleading Metrics",
+      "patterns": [
+        "99% crash-free usage",
+        "200,000+ cities supported",
+        "millions of records processed",
+        "enterprise-grade scalability",
+        "handled thousands of requests",
+        "processed petabytes of data",
+        "serving millions of users"
+      ],
+      "redFlags": "Claims production-scale metrics for student/tutorial projects without deployment evidence. Often cites API capabilities as personal achievement."
+    },
+    {
+      "id": "ai-007",
+      "category": "Inflated Action Verbs",
+      "patterns": [
+        "engineered a desktop app",
+        "architected a solution",
+        "orchestrated the implementation",
+        "spearheaded the development",
+        "pioneered a system"
+      ],
+      "redFlags": "Overuse of senior-level verbs for junior/tutorial work. 'Engineered' for basic CRUD, 'architected' for tutorial code."
+    },
+    {
+      "id": "ai-008",
+      "category": "Percentage Claims Without Context",
+      "patterns": [
+        "reduced by 15%",
+        "improved by 20%",
+        "increased efficiency by 25%",
+        "boosted performance by 30%",
+        "reduced ticket volume by X%"
+      ],
+      "redFlags": "Percentage improvements without baseline, measurement method, timeframe, or sample size. Often estimated rather than measured."
+    },
+    {
+      "id": "ai-009",
+      "category": "Generic Intern Language",
+      "patterns": [
+        "Assisted in developing",
+        "Participated in agile ceremonies",
+        "Collaborated with a team of X",
+        "Contributed to the codebase",
+        "Helped debug and refactor"
+      ],
+      "redFlags": "Vague contributions without specific deliverables or measurable impact. Typical intern resume padding."
+    }
+  ],
+  "interviewProbes": {
+    "genericProject": [
+      "Can you walk me through a specific technical challenge you faced in this project that wasn't covered in the tutorial?",
+      "What modifications did you make to the original tutorial project?",
+      "Why did you choose this particular architecture over alternatives?",
+      "What would you do differently if you rebuilt this project today?",
+      "Did you deploy this project? Can you share the live URL or repository?",
+      "How long did it take you to complete this project from start to finish?"
+    ],
+    "aiWritten": [
+      "I see you mentioned you 'leveraged cutting-edge technologies' - can you elaborate on what specific technologies and why they were cutting-edge at that time?",
+      "You mentioned performance optimization - what specific metrics improved and how did you measure them?",
+      "Can you describe a bug or issue that took you the longest to debug in this project?",
+      "What trade-offs did you consider when making architectural decisions?"
+    ],
+    "metricsVerification": [
+      "You mentioned '200,000+ cities' - how did you measure or implement this capability?",
+      "Your resume states '99% crash-free usage' - what monitoring tools did you use to track this metric?",
+      "You claimed a 15% reduction in ticket volume - what was the baseline, and how did you measure this improvement?",
+      "Can you walk me through how you collected and analyzed the data for your claimed metrics?",
+      "What analytics or monitoring infrastructure did you implement to track these numbers?"
+    ],
+    "technicalDepth": [
+      "How did you handle [specific edge case] in this implementation?",
+      "What testing strategy did you use for this project?",
+      "How would you scale this project to handle 10x more users?",
+      "What security considerations did you implement?",
+      "What was the most complex technical decision you had to make, and why?",
+      "How did you handle error handling and edge cases in your implementation?"
+    ]
+  }
+}
