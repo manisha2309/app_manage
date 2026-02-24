@@ -5,7 +5,7 @@ services:
     container_name: ams-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "5433:5432"  # Changed to 5433 to avoid conflict with existing PostgreSQL
     environment:
       POSTGRES_USER: ams_user
       POSTGRES_PASSWORD: ams_password

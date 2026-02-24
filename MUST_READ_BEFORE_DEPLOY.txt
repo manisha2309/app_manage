@@ -1,0 +1,54 @@
+═══════════════════════════════════════════════════════════════════════════
+  ⚠️  IMPORTANT: AppArmor Build Error Fix - READ THIS FIRST ⚠️
+═══════════════════════════════════════════════════════════════════════════
+
+You CANNOT use normal "docker-compose up -d --build" on this server!
+
+The server has an AppArmor security issue that breaks Docker builds.
+
+═══════════════════════════════════════════════════════════════════════════
+  ✅ SOLUTION: Use ONE of these commands
+═══════════════════════════════════════════════════════════════════════════
+
+OPTION 1: Quick Deploy (Recommended)
+────────────────────────────────────
+Run this ONE command:
+
+    DOCKER_BUILDKIT=0 docker-compose up -d --build
+
+OR if you're on bash:
+
+    export DOCKER_BUILDKIT=0 && docker-compose up -d --build
+
+
+OPTION 2: Use Deploy Script
+────────────────────────────
+    chmod +x deploy.sh
+    ./deploy.sh
+
+
+OPTION 3: Ask Server Admin (Best for future)
+─────────────────────────────────────────────
+Send them "SERVER_ADMIN_FIX.md" file.
+Admin runs:
+    sudo systemctl stop docker
+    sudo aa-remove-unknown
+    sudo systemctl start docker
+
+After admin fixes it, you can use normal commands forever.
+
+═══════════════════════════════════════════════════════════════════════════
+  ❌ DO NOT RUN (This will fail):
+═══════════════════════════════════════════════════════════════════════════
+
+    docker-compose up -d --build          ❌ FAILS with AppArmor error
+    docker-compose build                  ❌ FAILS with AppArmor error
+    docker build .                        ❌ FAILS with AppArmor error
+
+═══════════════════════════════════════════════════════════════════════════
+
+TL;DR: Copy-paste this command:
+
+    DOCKER_BUILDKIT=0 docker-compose up -d --build
+
+═══════════════════════════════════════════════════════════════════════════
