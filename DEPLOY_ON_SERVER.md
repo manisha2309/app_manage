@@ -52,8 +52,38 @@ cp .env.example .env
 nano .env  # Edit with your values
 ```
 
-3. **Build and start containers:**
+3. **Build and start containers (WITH AppArmor fix):**
+
+**Option A: Use legacy builder (EASIEST)**
 ```bash
+# Disable BuildKit to use legacy builder (avoids AppArmor issue)
+export DOCKER_BUILDKIT=0
+docker-compose up -d --build
+```
+
+**Option B: Ask admin to fix AppArmor (BEST for production)**
+```bash
+# Server admin runs these commands ONCE:
+sudo systemctl stop docker
+sudo aa-remove-unknown
+sudo systemctl start docker
+
+# Then you can build normally:
+docker-compose up -d --build
+```
+
+**Option C: Configure Docker daemon (Persistent fix)**
+
+Ask server admin to create/edit `/etc/docker/daemon.json`:
+```json
+{
+  "security-opt": ["apparmor=unconfined"]
+}
+```
+
+Then restart Docker:
+```bash
+sudo systemctl restart docker
 docker-compose up -d --build
 ```
 
