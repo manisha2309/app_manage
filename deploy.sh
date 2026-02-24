@@ -23,9 +23,10 @@ if [ $? -eq 0 ]; then
     
     echo ""
     echo "🌐 Access URLs:"
-    echo "   Frontend:  http://$(hostname -I | awk '{print $1}'):3000"
-    echo "   Backend:   http://$(hostname -I | awk '{print $1}'):3001"
+    echo "   Frontend:  http://$(hostname -I | awk '{print $1}'):3100"
+    echo "   Backend:   http://$(hostname -I | awk '{print $1}'):3002"
     echo "   Database:  http://$(hostname -I | awk '{print $1}'):8080"
+    echo "   RabbitMQ:  http://$(hostname -I | awk '{print $1}'):15672"
     echo ""
     echo "📝 View logs:"
     echo "   docker-compose logs -f backend"

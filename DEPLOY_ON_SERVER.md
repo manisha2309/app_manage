@@ -100,12 +100,17 @@ docker-compose ps
 
 ## Access Application
 
-- **Frontend:** http://server-ip:3000
-- **Backend API:** http://server-ip:3001
-- **Database Admin:** http://server-ip:8080 (use port 5433 to connect)
+- **Frontend:** http://server-ip:3100 (changed from 3000 to avoid conflicts)
+- **Backend API:** http://server-ip:3002 (changed from 3001 to avoid conflicts)
+- **Database Admin:** http://server-ip:8080 (use host=server-ip, port=5433 to connect)
 - **RabbitMQ Admin:** http://server-ip:15672
 
-**Note:** PostgreSQL runs on port **5433** externally (changed from 5432 to avoid conflicts with existing PostgreSQL installations on the server).
+**Note:** 
+- PostgreSQL runs on port **5433** externally (changed from 5432)
+- Backend API runs on port **3002** externally (changed from 3001)
+- Frontend runs on port **3100** externally (changed from 3000)
+
+All ports changed to avoid conflicts with existing services on the server.
 
 ## Troubleshooting
 
@@ -114,17 +119,17 @@ docker-compose ps
 If you get "port is already allocated" errors:
 
 ```bash
-# Check what's using the port
+# Check what's using the ports
 sudo lsof -i :5432
 sudo lsof -i :3000
 sudo lsof -i :3001
+sudo lsof -i :8080
 
-# Stop existing PostgreSQL if needed (or change docker-compose port)
+# Stop existing services if needed
 sudo systemctl stop postgresql
+sudo systemctl stop nginx  # or apache2
 
-# OR change the port in docker-compose.yml:
-# ports:
-#   - "5433:5432"  # Use different external port
+# OR change ports in docker-compose.yml to available ports
 ```
 
 ### If containers fail to start:
