@@ -832,7 +832,7 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
 
       // Call Ollama API (Company Instance)
       const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
-      const ollamaModel = process.env.NEXT_PUBLIC_OLLAMA_MODEL || 'deepseek-r1:32b';
+      const ollamaModel = 'llama3.1:8b'; // Fast model for candidate analysis
       
       console.log('🤖 Sending to Ollama:');
       console.log('- Endpoint:', ollamaEndpoint);
@@ -1007,7 +1007,7 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
     } catch (error) {
       console.error('LLM Analysis Error:', error);
       const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
-      const ollamaModel = process.env.NEXT_PUBLIC_OLLAMA_MODEL || 'deepseek-r1:32b';
+      const ollamaModel = 'llama3.1:8b';
       setLlmAnalysis(`⚠️ Unable to connect to company Ollama instance.\n\nEndpoint: ${ollamaEndpoint}\nModel: ${ollamaModel}\n\nPlease check:\n1. Are you connected to company VPN (Warp)?\n2. Can you access ${ollamaEndpoint}/api/tags in your browser?\n3. Is the model ${ollamaModel} available?`);
     } finally {
       setIsAnalyzing(false);
@@ -1194,9 +1194,37 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
                       <div className="flex-1">
                         <div className="flex items-start justify-between mb-2">
                           <div>
-                            <h3 className="text-xl font-semibold text-gray-900">
-                              {candidate.applicantName}
-                            </h3>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-xl font-semibold text-gray-900">
+                                {candidate.applicantName}
+                              </h3>
+                              {(candidate as any).aiResumeQuality && (
+                                <div className="relative group">
+                                  <Badge 
+                                    className={`text-xs flex items-center gap-1 cursor-help ${
+                                      (candidate as any).aiResumeQuality === 'green' 
+                                        ? 'bg-green-100 text-green-700 border-green-300' :
+                                      (candidate as any).aiResumeQuality === 'yellow' 
+                                        ? 'bg-yellow-100 text-yellow-700 border-yellow-300' :
+                                        'bg-red-100 text-red-700 border-red-300'
+                                    }`}
+                                  >
+                                    <span className={`h-2 w-2 rounded-full ${
+                                      (candidate as any).aiResumeQuality === 'green' ? 'bg-green-500' :
+                                      (candidate as any).aiResumeQuality === 'yellow' ? 'bg-yellow-500' :
+                                      'bg-red-500'
+                                    }`} />
+                                    AI: {(candidate as any).aiResumeQuality === 'green' ? 'Approved' : 
+                                         (candidate as any).aiResumeQuality === 'yellow' ? 'Warning' : 'Flagged'}
+                                  </Badge>
+                                  {(candidate as any).aiResumeWarning && (
+                                    <div className="absolute left-0 top-full mt-1 hidden group-hover:block z-10 w-64 p-2 bg-gray-900 text-white text-xs rounded shadow-lg">
+                                      {(candidate as any).aiResumeWarning}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                             <p className="text-blue-600 font-medium">{candidate.jobTitle}</p>
                           </div>
                           <select

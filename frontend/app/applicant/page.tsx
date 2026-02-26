@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Briefcase, MapPin, Clock, DollarSign, Search, Filter, LogOut, User, LayoutGrid, Upload, CheckCircle, FileText } from "lucide-react";
+import { Briefcase, MapPin, Clock, DollarSign, Search, Filter, LogOut, User, LayoutGrid, Upload, CheckCircle, FileText, Loader2 } from "lucide-react";
 import storageService from "@/lib/storage";
 
 // PDF text extraction helper
@@ -49,6 +49,14 @@ export default function ApplicantPage() {
   const [showStorageWarning, setShowStorageWarning] = useState(false);
   const [storageInfo, setStorageInfo] = useState({ apps: 0, sizeKB: 0 });
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<number>>(new Set());
+  const [isScreeningResume, setIsScreeningResume] = useState(false);
+  const [showScreeningResult, setShowScreeningResult] = useState(false);
+  const [screeningResult, setScreeningResult] = useState<{
+    quality: 'green' | 'yellow' | 'red';
+    message: string;
+    canProceed: boolean;
+  } | null>(null);
+  const [pendingApplicationData, setPendingApplicationData] = useState<any>(null);
   const [applicationForm, setApplicationForm] = useState({
     fullName: "",
     email: "",
@@ -109,6 +117,148 @@ export default function ApplicantPage() {
     router.push("/login");
   };
 
+  // AI Resume Screening Function
+  const screenResumeQuality = async (resumeText: string, jobDescription: string): Promise<{
+    quality: 'green' | 'yellow' | 'red';
+    message: string;
+    canProceed: boolean;
+  }> => {
+    try {
+      const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
+      const ollamaModel = process.env.NEXT_PUBLIC_OLLAMA_MODEL || 'deepseek-r1:32b';
+
+      const prompt = `You are a fair resume evaluator for tech hiring. Evaluate this resume holistically based on OVERALL QUALITY and EFFORT, not AI-detection paranoia.
+
+Job Description:
+${jobDescription}
+
+Resume Content:
+${resumeText.substring(0, 3000)}
+
+**CRITICAL EVALUATION PHILOSOPHY:**
+- Focus on what the candidate HAS, not what they lack
+- Common projects (Sorting Visualizer, Todo App, Portfolio) show LEARNING - that's GOOD for fresh grads
+- Internships, TA roles, campus positions = REAL EXPERIENCE (not fake)
+- AI-assisted writing is NORMAL in 2026 - judge on CONTENT, not writing style
+- Fresh graduates will have learning projects - this is EXPECTED and ACCEPTABLE
+
+**Classify into ONE category:**
+
+🔴 **RED (Reject) - Use RARELY, needs MULTIPLE major problems:**
+   ✗ Zero relevant experience AND zero technical projects
+   ✗ No education or completely irrelevant field (e.g., history major → software engineer with zero coding)
+   ✗ Empty resume with just buzzwords and no actual content
+   ✗ Obvious fake credentials (claims impossible achievements)
+   ✗ Literally just AI-generated filler with no real information
+   **Example RED:** "I am passionate developer with skills in everything" - no projects, no education, no experience
+
+🟡 **YELLOW (Review) - DEFAULT for most entry-level candidates:**
+   ✓ Has relevant education (engineering, CS, IT, bootcamp)
+   ✓ Has learning projects (even simple ones like calculators, todo apps, clones)
+   ✓ Projects have code/GitHub (shows they actually built something)
+   ✓ Any tech internship, TA role, freelance work
+   ✓ Relevant skills listed (HTML/CSS/JS, React, Python, Java, etc.)
+   ✓ Professional format with contact info
+   ✓ Missing some job requirements but shows potential
+   **Example YELLOW:** Fresh grad with GeeksforGeeks TA role, 2 projects, relevant skills - PERFECT YELLOW
+
+🟢 **GREEN (Approved) - Clear strong candidates:**
+   ✓ 1+ years professional experience OR multiple internships
+   ✓ Deployed/production projects with real users
+   ✓ Strong alignment with job requirements (has 70%+ required skills)
+   ✓ Specific achievements with metrics (improved performance by X%, built feature used by Y users)
+   ✓ Advanced projects beyond tutorials (ML models, full-stack apps, open-source contributions)
+   **Example GREEN:** 2 years experience + 3 production apps + strong skill match
+
+**DECISION RULES:**
+1. Has relevant degree + any projects + any internship/work = Minimum YELLOW
+2. Has education + 2+ projects with GitHub = YELLOW (even if projects are simple)
+3. Real company name (GeeksforGeeks, TCS, Infosys, startups) + projects = YELLOW or GREEN
+4. Only mark RED if resume is genuinely empty/fake/completely wrong field
+5. When uncertain, default to YELLOW (let human review)
+6. Learning projects = Valid for fresh graduates (don't penalize)
+
+Respond in EXACT format:
+QUALITY: [RED/YELLOW/GREEN]
+REASON: [One positive sentence about what they have OR clear critical flaw for RED]`;
+
+      const response = await fetch(`${ollamaEndpoint}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: ollamaModel,
+          prompt: prompt,
+          stream: true,
+          options: { temperature: 0.7, top_p: 0.9 }
+        }),
+      });
+
+      if (!response.ok) throw new Error('AI service unavailable');
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let analysisText = '';
+
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value);
+          const lines = chunk.split('\n').filter(line => line.trim());
+          for (const line of lines) {
+            try {
+              const json = JSON.parse(line);
+              if (json.response) analysisText += json.response;
+            } catch (e) { }
+          }
+        }
+      }
+
+      // Parse result
+      const qualityMatch = analysisText.match(/QUALITY:\s*(RED|YELLOW|GREEN)/i);
+      const reasonMatch = analysisText.match(/REASON:\s*(.+?)(?:\n|$)/i);
+
+      let quality = (qualityMatch?.[1]?.toLowerCase() || 'yellow') as 'green' | 'yellow' | 'red';
+      let reason = reasonMatch?.[1]?.trim() || 'Resume requires human review.';
+
+      // Safety Override: Prevent false REDs for decent resumes
+      if (quality === 'red') {
+        const resumeLower = resumeText.toLowerCase();
+        
+        // Check for quality indicators that should prevent RED
+        const hasEducation = /(?:bachelor|degree|engineering|b\.?tech|b\.?e\.|college|university|diploma)/i.test(resumeText);
+        const hasProjects = /(?:project|github|deployed|application|app|website|built|developed)/i.test(resumeText);
+        const hasExperience = /(?:intern|experience|work|job|role|position|assistant|ta|freelance)/i.test(resumeText);
+        const hasSkills = /(?:javascript|python|java|react|node|html|css|sql|mongodb|express|angular|vue|typescript|c\+\+)/i.test(resumeText);
+        const hasContact = /(?:@|email|phone|linkedin|github\.com)/i.test(resumeText);
+        
+        // If resume has at least 3 of these quality indicators, override RED to YELLOW
+        const qualityScore = [hasEducation, hasProjects, hasExperience, hasSkills, hasContact].filter(Boolean).length;
+        
+        if (qualityScore >= 3) {
+          console.log('⚠️ Safety Override: RED → YELLOW (Quality score:', qualityScore, '/5)');
+          quality = 'yellow';
+          reason = 'Resume shows potential with education, projects, and experience. Flagged for human review.';
+        }
+      }
+
+      return {
+        quality,
+        message: reason,
+        canProceed: quality !== 'red'
+      };
+
+    } catch (error) {
+      console.error('❌ Resume screening failed:', error);
+      // Default to yellow (allow but warn) if screening fails
+      return {
+        quality: 'yellow',
+        message: 'AI screening unavailable. Resume will be reviewed by admin.',
+        canProceed: true
+      };
+    }
+  };
+
   const handleCleanupStorage = () => {
     // ⚠️ CLEANUP DISABLED - Using PostgreSQL for storage
     alert('ℹ️ Storage cleanup is no longer needed!\n\nThis application now uses PostgreSQL with unlimited storage.\n\nYour localStorage is just a cache - all data is safely stored in the database.\n\nIf you want to clear the cache, you can refresh the page.');
@@ -141,121 +291,15 @@ export default function ApplicantPage() {
     setIsApplyDialogOpen(true);
   };
 
-  const handleSubmitApplication = async () => {
-    if (!applicationForm.fullName || !applicationForm.email || !applicationForm.phone) {
-      alert("Please fill in all required fields (Name, Email, Phone)");
-      return;
-    }
-
-    let resumeData = null;
-
-    // Convert resume file to base64 for localStorage storage
-    if (applicationForm.resumeFile) {
-      try {
-        const base64Resume = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(applicationForm.resumeFile as File);
-        });
-
-        // Extract text from PDF
-        let extractedText = '';
-        if (applicationForm.resumeFile.type === 'application/pdf') {
-          extractedText = await extractTextFromPDF(applicationForm.resumeFile);
-        }
-
-        resumeData = {
-          name: applicationForm.resumeFile.name,
-          type: applicationForm.resumeFile.type,
-          size: applicationForm.resumeFile.size,
-          data: base64Resume,
-          extractedText: extractedText,
-          uploadedDate: new Date().toISOString(),
-        };
-        
-        console.log('📦 Resume uploaded:', applicationForm.resumeFile.name);
-        console.log('📝 Text extracted:', extractedText.length, 'characters');
-      } catch (error) {
-        console.error('❌ Error uploading resume:', error);
-        alert("Error uploading resume. Please try again.");
-        return;
-      }
-    } else {
-      // Use resume from profile if available
-      const userProfile = localStorage.getItem("userProfile");
-      if (userProfile) {
-        const profile = JSON.parse(userProfile);
-        if (profile.resumeData) {
-          resumeData = profile.resumeData;
-          console.log('📋 Using resume from profile:');
-          console.log('- Resume name:', resumeData.name);
-          console.log('- Resume uploaded date:', resumeData.uploadedDate);
-          console.log('- Extracted text length:', resumeData.extractedText?.length || 0);
-          console.log('- First 200 chars:', resumeData.extractedText?.substring(0, 200) || 'NO TEXT');
-        } else {
-          console.warn('⚠️ Profile exists but no resumeData found');
-        }
-      } else {
-        console.warn('⚠️ No user profile found in localStorage');
-      }
-    }
-
-    // Get profile picture from user profile
-    let profilePicture = "";
-    const userProfile = localStorage.getItem("userProfile");
-    if (userProfile) {
-      const profile = JSON.parse(userProfile);
-      profilePicture = profile.profilePicture || "";
-    }
-
-    // Create application object
-    const application = {
-      id: Date.now(),
-      jobId: selectedJob.id,
-      jobTitle: selectedJob.postingTitle,
-      department: selectedJob.departmentName,
-      location: selectedJob.location,
-      jobType: selectedJob.jobType,
-      salary: selectedJob.salary,
-      appliedDate: new Date().toISOString().split("T")[0],
-      status: "Under Review",
-      applicantName: applicationForm.fullName,
-      email: applicationForm.email,
-      phone: applicationForm.phone,
-      currentLocation: applicationForm.currentLocation,
-      experience: applicationForm.experience,
-      resume: applicationForm.resume,
-      resumeData: resumeData,
-      coverLetter: applicationForm.coverLetter,
-      skills: selectedJob.requiredSkills || "",
-      profilePicture: profilePicture,
-    };
-
-    console.log('✅ APPLICATION CREATED:');
-    console.log('- Application ID:', application.id);
-    console.log('- Resume data exists:', !!application.resumeData);
-    console.log('- Resume text length:', application.resumeData?.extractedText?.length || 0);
-
-    // Remove base64 data to save localStorage space (keep only extracted text and metadata)
-    const applicationToSave = {
-      ...application,
-      resumeData: application.resumeData ? {
-        name: application.resumeData.name,
-        type: application.resumeData.type,
-        size: application.resumeData.size,
-        extractedText: application.resumeData.extractedText,
-        uploadedDate: application.resumeData.uploadedDate,
-        // data field removed to save space
-      } : null
-    };
+  const completeApplicationSubmission = async (applicationData: any) => {
+    console.log('✅ Completing application submission...');
 
     // Save to PostgreSQL (unlimited storage) via storage service
     try {
       console.log('💾 Saving application to PostgreSQL...');
       
       const existingApplications = await storageService.loadApplications();
-      const updatedApplications = [...existingApplications, applicationToSave];
+      const updatedApplications = [...existingApplications, applicationData];
       
       await storageService.saveApplications(updatedApplications);
       
@@ -268,7 +312,7 @@ export default function ApplicantPage() {
 
     // Update job applicant count
     const updatedJobs = jobs.map(job => {
-      if (job.id === selectedJob.id) {
+      if (job.id === selectedJob?.id) {
         return { ...job, applicants: (job.applicants || 0) + 1 };
       }
       return job;
@@ -301,6 +345,169 @@ export default function ApplicantPage() {
       experience: "",
       currentLocation: "",
     });
+    
+    // Clear screening state
+    setScreeningResult(null);
+    setShowScreeningResult(false);
+    setPendingApplicationData(null);
+  };
+
+  const handleSubmitApplication = async () => {
+    if (!applicationForm.fullName || !applicationForm.email || !applicationForm.phone) {
+      alert("Please fill in all required fields (Name, Email, Phone)");
+      return;
+    }
+
+    // Get profile picture from userProfile if available
+    let profilePicture = null;
+    const userProfile = localStorage.getItem("userProfile");
+    if (userProfile) {
+      const profile = JSON.parse(userProfile);
+      profilePicture = profile.profilePicture || null;
+    }
+
+    let resumeData = null;
+    let resumeText = '';
+
+    // Convert resume file to base64 for localStorage storage
+    if (applicationForm.resumeFile) {
+      try {
+        const base64Resume = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(applicationForm.resumeFile as File);
+        });
+
+        // Extract text from PDF
+        let extractedText = '';
+        if (applicationForm.resumeFile.type === 'application/pdf') {
+          extractedText = await extractTextFromPDF(applicationForm.resumeFile);
+        }
+
+        resumeData = {
+          name: applicationForm.resumeFile.name,
+          type: applicationForm.resumeFile.type,
+          size: applicationForm.resumeFile.size,
+          data: base64Resume,
+          extractedText: extractedText,
+          uploadedDate: new Date().toISOString(),
+        };
+        
+        resumeText = extractedText;
+        console.log('📦 Resume uploaded:', applicationForm.resumeFile.name);
+        console.log('📝 Text extracted:', extractedText.length, 'characters');
+      } catch (error) {
+        console.error('❌ Error uploading resume:', error);
+        alert("Error uploading resume. Please try again.");
+        return;
+      }
+    } else {
+      // Use resume from profile if available
+      const userProfile = localStorage.getItem("userProfile");
+      if (userProfile) {
+        const profile = JSON.parse(userProfile);
+        if (profile.resumeData) {
+          resumeData = profile.resumeData;
+            resumeText = resumeData.extractedText || '';
+            console.log('📋 Using resume from profile:');
+            console.log('- Resume name:', resumeData.name);
+            console.log('- Resume uploaded date:', resumeData.uploadedDate);
+            console.log('- Extracted text length:', resumeData.extractedText?.length || 0);
+            console.log('- First 200 chars:', resumeData.extractedText?.substring(0, 200) || 'NO TEXT');
+          } else {
+            console.warn('⚠️ Profile exists but no resumeData found');
+          }
+        } else {
+          console.warn('⚠️ No user profile found in localStorage');
+        }
+      }
+
+    // AI Resume Screening
+    let screening = null;
+    if (resumeText.length > 100) {
+      setIsScreeningResume(true);
+      const jobDescription = `${selectedJob.postingTitle}\n${selectedJob.jobDescription}\n${selectedJob.requiredSkills}`;
+      screening = await screenResumeQuality(resumeText, jobDescription);
+      setScreeningResult(screening);
+      setIsScreeningResume(false);
+    } else {
+      // No resume text, default to yellow
+      screening = {
+        quality: 'yellow' as const,
+        message: 'No resume text found. Application will require manual review.',
+        canProceed: true
+      };
+      setScreeningResult(screening);
+    }
+
+    // Create application object with AI screening result
+    const application = {
+      id: Date.now(),
+      jobId: selectedJob.id,
+      jobTitle: selectedJob.postingTitle,
+      department: selectedJob.departmentName,
+      location: selectedJob.location,
+      jobType: selectedJob.jobType,
+      salary: selectedJob.salary,
+      appliedDate: new Date().toISOString().split("T")[0],
+      status: "Under Review",
+      applicantName: applicationForm.fullName,
+      email: applicationForm.email,
+      phone: applicationForm.phone,
+      currentLocation: applicationForm.currentLocation,
+      experience: applicationForm.experience,
+      resume: applicationForm.resume,
+      resumeData: resumeData,
+      coverLetter: applicationForm.coverLetter,
+      skills: selectedJob.requiredSkills || "",
+      profilePicture: profilePicture,
+      aiResumeQuality: screening?.quality || 'yellow',
+      aiResumeWarning: screening?.message || null,
+    };
+
+    console.log('✅ APPLICATION CREATED:');
+    console.log('- Application ID:', application.id);
+    console.log('- Resume data exists:', !!application.resumeData);
+    console.log('- Resume text length:', application.resumeData?.extractedText?.length || 0);
+
+    // Remove base64 data to save localStorage space (keep only extracted text and metadata)
+    const applicationToSave = {
+      ...application,
+      resumeData: application.resumeData ? {
+        name: application.resumeData.name,
+        type: application.resumeData.type,
+        size: application.resumeData.size,
+        extractedText: application.resumeData.extractedText,
+        uploadedDate: application.resumeData.uploadedDate,
+        // data field removed to save space
+      } : null
+    };
+
+    // Handle screening results
+    if (!screening) {
+      // No screening done (shouldn't happen but handle gracefully)
+      await completeApplicationSubmission(applicationToSave);
+      return;
+    }
+
+    if (screening.quality === 'red') {
+      // RED flag - block submission, show dialog
+      console.log('🚫 Application blocked: Red flag detected');
+      setShowScreeningResult(true);
+      return;
+    } else if (screening.quality === 'yellow') {
+      // YELLOW flag - show warning, wait for user confirmation
+      console.log('⚠️ Yellow flag detected, awaiting user confirmation');
+      setPendingApplicationData(applicationToSave);
+      setShowScreeningResult(true);
+      return;
+    } else {
+      // GREEN flag - submit and show success with dot explanation
+      console.log('✅ Green flag - submitting application');
+      await completeApplicationSubmission(applicationToSave);
+      setShowScreeningResult(true);
+    }
   };
 
   return (
@@ -642,6 +849,157 @@ export default function ApplicantPage() {
                 Submit Application
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Resume Screening Progress Dialog */}
+      <Dialog open={isScreeningResume}>
+        <DialogContent className="max-w-sm bg-white">
+          <div className="flex flex-col items-center gap-4 py-6">
+            <Loader2 className="h-10 w-10 animate-spin text-purple-600" />
+            <p className="text-sm font-medium text-gray-900">Analyzing your resume with AI...</p>
+            <p className="text-xs text-gray-500 text-center">This may take a few seconds</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Resume Screening Result Dialog */}
+      <Dialog open={showScreeningResult} onOpenChange={(open) => {
+        if (!open && screeningResult?.quality !== 'yellow') {
+          setShowScreeningResult(false);
+        }
+      }}>
+        <DialogContent className="max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {screeningResult?.quality === 'red' && (
+                <span className="text-red-600 flex items-center gap-2">
+                  <span className="text-2xl">❌</span> Application Rejected
+                </span>
+              )}
+              {screeningResult?.quality === 'yellow' && (
+                <span className="text-yellow-600 flex items-center gap-2">
+                  <span className="text-2xl">⚠️</span> Resume Warning
+                </span>
+              )}
+              {screeningResult?.quality === 'green' && (
+                <span className="text-green-600 flex items-center gap-2">
+                  <span className="text-2xl">✅</span> Application Submitted Successfully!
+                </span>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* AI Quality Indicator Explanation */}
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+              <p className="text-xs font-semibold text-gray-700 mb-2">Your AI Resume Quality:</p>
+              <div className="flex items-center gap-3">
+                <div className={`h-4 w-4 rounded-full shrink-0 ${
+                  screeningResult?.quality === 'green' ? 'bg-green-500' :
+                  screeningResult?.quality === 'yellow' ? 'bg-yellow-500' :
+                  'bg-red-500'
+                }`} />
+                <div>
+                  <p className={`text-sm font-medium ${
+                    screeningResult?.quality === 'green' ? 'text-green-700' :
+                    screeningResult?.quality === 'yellow' ? 'text-yellow-700' :
+                    'text-red-700'
+                  }`}>
+                    {screeningResult?.quality === 'green' ? '🟢 Green Dot - Approved' :
+                     screeningResult?.quality === 'yellow' ? '🟡 Yellow Dot - Warning' :
+                     '🔴 Red Dot - Rejected'}
+                  </p>
+                  <p className="text-xs text-gray-600 mt-1">
+                    {screeningResult?.quality === 'green' 
+                      ? 'Your resume passed AI screening. Admin will see a green indicator with your application.'
+                      : screeningResult?.quality === 'yellow'
+                      ? 'Your resume has some concerns. Admin will see a yellow indicator and review manually.'
+                      : 'Your resume did not meet quality standards. Please improve and reapply.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* AI Analysis Message */}
+            <div className="flex items-start gap-3">
+              <p className="text-sm text-gray-700">{screeningResult?.message}</p>
+            </div>
+            
+            {screeningResult?.quality === 'red' && (
+              <div className="space-y-3 pt-2">
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                  <p className="text-xs font-semibold text-red-700 mb-2">Please revise your resume with:</p>
+                  <ul className="text-xs text-red-600 space-y-1">
+                    <li>• Specific, verifiable project details</li>
+                    <li>• Concrete experience examples</li>
+                    <li>• Relevant skills for this position</li>
+                    <li>• Real, detailed project descriptions</li>
+                  </ul>
+                </div>
+                <Button 
+                  onClick={() => {
+                    setShowScreeningResult(false);
+                    setIsApplyDialogOpen(false);
+                  }} 
+                  className="w-full bg-red-600 hover:bg-red-700"
+                >
+                  Close & Revise Resume
+                </Button>
+              </div>
+            )}
+            
+            {screeningResult?.quality === 'yellow' && (
+              <div className="space-y-3 pt-2">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                  <p className="text-xs text-yellow-700">
+                    Your application will be marked with a <strong>yellow dot (⚠️)</strong> for admin review. You can still proceed, but improving your resume is recommended.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => {
+                      setShowScreeningResult(false);
+                      setPendingApplicationData(null);
+                    }} 
+                    className="flex-1"
+                  >
+                    Cancel & Revise
+                  </Button>
+                  <Button 
+                    onClick={async () => {
+                      setShowScreeningResult(false);
+                      if (pendingApplicationData) {
+                        await completeApplicationSubmission(pendingApplicationData);
+                      }
+                    }} 
+                    className="flex-1 bg-yellow-600 hover:bg-yellow-700"
+                  >
+                    Submit Anyway
+                  </Button>
+                </div>
+              </div>
+            )}
+            
+            {screeningResult?.quality === 'green' && (
+              <div className="space-y-3 pt-2">
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                  <p className="text-xs text-green-700">
+                    ✓ Your application has been submitted with a <strong>green dot (✅)</strong>. The admin will see that your resume passed AI quality screening.
+                  </p>
+                </div>
+                <Button 
+                  onClick={() => {
+                    setShowScreeningResult(false);
+                    setIsApplyDialogOpen(false);
+                  }} 
+                  className="w-full bg-green-600 hover:bg-green-700"
+                >
+                  Got It!
+                </Button>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
