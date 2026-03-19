@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import api from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,64 +58,200 @@ export default function InterviewsPage() {
     location: "",
   });
 
+  // useEffect(() => {
+  //   const savedInterviews = localStorage.getItem("interviews");
+  //   if (savedInterviews) {
+  //     setInterviews(JSON.parse(savedInterviews));
+  //   }
+  // }, []);
   useEffect(() => {
-    const savedInterviews = localStorage.getItem("interviews");
-    if (savedInterviews) {
-      setInterviews(JSON.parse(savedInterviews));
+  (async () => {
+    try {
+      const apiInterviews = await api.interviews.getAll();
+      // const formatted = apiInterviews.map((interview: any) => ({
+      //   id: interview.id,
+      //   candidateName: interview.application?.applicant?.name || '',
+      //   position: interview.application?.job?.title || '',
+      //   interviewType: 'Technical Round',
+      //   date: interview.scheduledAt ? new Date(interview.scheduledAt).toISOString().split('T')[0] : '',
+      //   time: interview.scheduledAt ? new Date(interview.scheduledAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '',
+      //   duration: '60',
+      //   // interviewer: interview.interviewer?.name || '',
+      //   interviewer: interview.interviewer?.name || interview.suggestedQuestions?.interviewer || '',
+      //   location: interview.meetingLink || 'Virtual',
+      //   status: interview.status === 'SCHEDULED' ? 'Scheduled' :
+      //           interview.status === 'COMPLETED' ? 'Completed' :
+      //           interview.status === 'CANCELLED' ? 'Cancelled' : 'Scheduled',
+      //   applicationId: interview.applicationId,
+      // }));
+      const formatted = apiInterviews.map((interview: any) => ({
+  id: interview.id,
+  candidateName: interview.application?.applicant?.name || '',
+  position: interview.application?.job?.title || '',
+  interviewType: 'Technical Round',
+  date: interview.scheduledAt ? new Date(interview.scheduledAt).toISOString().split('T')[0] : '',
+  time: interview.scheduledAt ? new Date(interview.scheduledAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '',
+  duration: '60',
+  interviewer: interview.interviewer?.name || interview.suggestedQuestions?.interviewer || '',
+  location: interview.meetingLink || 'Virtual',
+  status: interview.status === 'SCHEDULED' ? 'Scheduled' :
+          interview.status === 'COMPLETED' ? 'Completed' :
+          interview.status === 'CANCELLED' ? 'Cancelled' : 'Scheduled',
+  applicationId: interview.applicationId,
+}));
+      setInterviews(formatted);
+    } catch (err) {
+      console.error('Failed to load interviews from API:', err);
+      const savedInterviews = localStorage.getItem("interviews");
+      if (savedInterviews) setInterviews(JSON.parse(savedInterviews));
     }
-  }, []);
+  })();
+}, []);
 
-  const handleScheduleInterview = () => {
+  // const handleScheduleInterview = () => {
+  //   if (!formData.candidate || !formData.position || !formData.date || !formData.time) {
+  //     alert("Please fill in all required fields");
+  //     return;
+  //   }
+
+  //   const newInterview = {
+  //     id: Date.now(),
+  //     candidateName: formData.candidate,
+  //     position: formData.position,
+  //     interviewType: formData.interviewType,
+  //     date: formData.date,
+  //     time: formData.time,
+  //     duration: formData.duration,
+  //     interviewer: formData.interviewer,
+  //     location: formData.location || "Virtual",
+  //     status: "Scheduled",
+  //   };
+
+  //   const updatedInterviews = [...interviews, newInterview];
+  //   setInterviews(updatedInterviews);
+  //   localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
+  //   setIsScheduleDialogOpen(false);
+
+  //   // Reset form
+  //   setFormData({
+  //     candidate: "",
+  //     position: "",
+  //     interviewType: "Technical Round",
+  //     date: "",
+  //     time: "",
+  //     duration: "60",
+  //     interviewer: "",
+  //     location: "",
+  //   });
+  // };
+const handleScheduleInterview = async () => {
     if (!formData.candidate || !formData.position || !formData.date || !formData.time) {
       alert("Please fill in all required fields");
       return;
     }
 
-    const newInterview = {
-      id: Date.now(),
-      candidateName: formData.candidate,
-      position: formData.position,
-      interviewType: formData.interviewType,
-      date: formData.date,
-      time: formData.time,
-      duration: formData.duration,
-      interviewer: formData.interviewer,
-      location: formData.location || "Virtual",
-      status: "Scheduled",
-    };
+    try {
+      // Find application ID from candidates
+      const applications = await api.applications.getAll();
+      const matchingApp = applications.find((app: any) =>
+        app.applicant?.name?.toLowerCase() === formData.candidate.toLowerCase()
+      );
 
-    const updatedInterviews = [...interviews, newInterview];
-    setInterviews(updatedInterviews);
-    localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
-    setIsScheduleDialogOpen(false);
+      if (!matchingApp) {
+        alert("Candidate not found in database. Please check the name.");
+        return;
+      }
 
-    // Reset form
-    setFormData({
-      candidate: "",
-      position: "",
-      interviewType: "Technical Round",
-      date: "",
-      time: "",
-      duration: "60",
-      interviewer: "",
-      location: "",
-    });
+      const scheduledAt = new Date(`${formData.date}T${formData.time}`).toISOString();
+
+      // await api.interviews.create({
+      //   applicationId: matchingApp.id,
+      //   scheduledAt,
+      //   meetingLink: formData.location || 'Virtual',
+      //   interviewerId: matchingApp.id, // placeholder
+      //   status: 'SCHEDULED',
+      // });
+      await api.interviews.create({
+  applicationId: matchingApp.id,
+  scheduledAt,
+  meetingLink: formData.location || 'Virtual',
+  interviewerId: matchingApp.id,
+  status: 'SCHEDULED',
+  suggestedQuestions: { interviewer: formData.interviewer },
+});
+
+      // Reload interviews
+      const apiInterviews = await api.interviews.getAll();
+      const formatted = apiInterviews.map((interview: any) => ({
+        id: interview.id,
+        candidateName: interview.application?.applicant?.name || '',
+        position: interview.application?.job?.title || '',
+        interviewType: formData.interviewType,
+        date: interview.scheduledAt ? new Date(interview.scheduledAt).toISOString().split('T')[0] : '',
+        time: interview.scheduledAt ? new Date(interview.scheduledAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '',
+        duration: formData.duration,
+        interviewer: formData.interviewer,
+        location: interview.meetingLink || 'Virtual',
+        status: 'Scheduled',
+        applicationId: interview.applicationId,
+      }));
+      setInterviews(formatted);
+      setIsScheduleDialogOpen(false);
+
+      setFormData({
+        candidate: "",
+        position: "",
+        interviewType: "Technical Round",
+        date: "",
+        time: "",
+        duration: "60",
+        interviewer: "",
+        location: "",
+      });
+
+      alert("Interview scheduled successfully!");
+
+    } catch (err) {
+      console.error('Failed to schedule interview:', err);
+      alert("Failed to schedule interview. Please try again.");
+    }
   };
-
-  const handleDeleteInterview = (id: number) => {
+  // const handleDeleteInterview = (id: number) => {
+  //   if (confirm("Are you sure you want to delete this interview?")) {
+  //     const updatedInterviews = interviews.filter(interview => interview.id !== id);
+  //     setInterviews(updatedInterviews);
+  //     localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
+  //   }
+  // };
+  const handleDeleteInterview = async (id: any) => {
     if (confirm("Are you sure you want to delete this interview?")) {
-      const updatedInterviews = interviews.filter(interview => interview.id !== id);
-      setInterviews(updatedInterviews);
-      localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
+      try {
+        await api.interviews.delete(id);
+        const updatedInterviews = interviews.filter(interview => interview.id !== id);
+        setInterviews(updatedInterviews);
+      } catch (err) {
+        console.error('Failed to delete interview:', err);
+      }
     }
   };
 
-  const handleMarkComplete = (id: number) => {
-    const updatedInterviews = interviews.map(interview => 
-      interview.id === id ? { ...interview, status: "Completed" } : interview
-    );
-    setInterviews(updatedInterviews);
-    localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
+  // const handleMarkComplete = (id: number) => {
+  //   const updatedInterviews = interviews.map(interview => 
+  //     interview.id === id ? { ...interview, status: "Completed" } : interview
+  //   );
+  //   setInterviews(updatedInterviews);
+  //   localStorage.setItem("interviews", JSON.stringify(updatedInterviews));
+  // };
+  const handleMarkComplete = async (id: any) => {
+    try {
+      await api.interviews.update(id, { status: 'COMPLETED' });
+      const updatedInterviews = interviews.map(interview =>
+        interview.id === id ? { ...interview, status: "Completed" } : interview
+      );
+      setInterviews(updatedInterviews);
+    } catch (err) {
+      console.error('Failed to update interview:', err);
+    }
   };
 
   const handleEditClick = (interview: any) => {

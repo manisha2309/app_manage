@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,183 +7,421 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Users & Authentication
-model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  password  String
-  name      String
-  role      UserRole @default(HR)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  createdJobs Job[]
-  interviews  Interview[]
-  feedback    Feedback[]
-
-  @@map("users")
-}
-
 enum UserRole {
   ADMIN
-  HR
   RECRUITER
+  INTERVIEWER
 }
 
-// Job Postings
-model Job {
-  id                  String   @id @default(uuid())
-  title               String
-  department          String
-  location            String
-  type                JobType
-  shortDescription    String   @db.Text
-  fullDescription     String   @db.Text
-  requirements        Json // {skills: [], experience: "", education: ""}
-  ctcRange            String?
-  isActive            Boolean  @default(true)
-  llmPrompt           String?  @db.Text // Custom prompt for resume analysis
-  scoringCriteria     Json? // Customizable scoring weights
-  createdById         String
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
-
-  createdBy     User          @relation(fields: [createdById], references: [id])
-  applications  Application[]
-
-  @@map("jobs")
+enum JobStatus {
+  DRAFT
+  IN_PROGRESS
+  CLOSED
+  ON_HOLD
 }
 
 enum JobType {
   FULL_TIME
   PART_TIME
-  CONTRACT
   INTERNSHIP
-}
-
-// Applicants & Applications
-model Applicant {
-  id          String   @id @default(uuid())
-  name        String
-  email       String   @unique
-  phone       String
-  linkedinUrl String?
-  photoUrl    String?
-  resumeUrl   String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  applications Application[]
-
-  @@map("applicants")
-}
-
-model Application {
-  id                String            @id @default(uuid())
-  jobId             String
-  applicantId       String
-  status            ApplicationStatus @default(SUBMITTED)
-  llmAnalysis       Json? // Stores complete LLM analysis result
-  score             Int? // Overall score 0-100
-  flag              ApplicationFlag   @default(PENDING)
-  warningMessage    String?
-  submittedAt       DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-
-  job         Job         @relation(fields: [jobId], references: [id])
-  applicant   Applicant   @relation(fields: [applicantId], references: [id])
-  interviews  Interview[]
-  feedback    Feedback[]
-
-  @@unique([jobId, applicantId])
-  @@map("applications")
+  CONTRACT
 }
 
 enum ApplicationStatus {
-  SUBMITTED
+  APPLIED
   UNDER_REVIEW
+  SHORTLISTED
   INTERVIEW_SCHEDULED
-  INTERVIEWED
-  ACCEPTED
+  INTERVIEW_COMPLETED
+  OFFERED
+  HIRED
   REJECTED
-  ONBOARDING
-}
-
-enum ApplicationFlag {
-  PENDING // Not yet analyzed
-  GREEN // High quality, proceed
-  YELLOW // Warning, manual review
-  RED // Poor quality, likely reject
-}
-
-// Interviews
-model Interview {
-  id                String         @id @default(uuid())
-  applicationId     String
-  scheduledAt       DateTime?
-  meetingLink       String?
-  interviewerId     String
-  status            InterviewStatus @default(SCHEDULED)
-  suggestedQuestions Json? // AI generated questions
-  transcriptUrl     String? // For transcription bot integration
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-
-  application Application @relation(fields: [applicationId], references: [id])
-  interviewer User        @relation(fields: [interviewerId], references: [id])
-
-  @@map("interviews")
 }
 
 enum InterviewStatus {
   SCHEDULED
   COMPLETED
   CANCELLED
-  NO_SHOW
 }
 
-// Feedback & Notes
-model Feedback {
-  id            String   @id @default(uuid())
-  applicationId String
-  userId        String
-  content       String   @db.Text
-  rating        Int? // 1-5 rating
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+model User {
+  id           String   @id @default(uuid())
+  fullName     String   @map("full_name")
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(RECRUITER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
-  application Application @relation(fields: [applicationId], references: [id])
-  user        User        @relation(fields: [userId], references: [id])
+  createdJobs       Job[]          @relation("CreatedByUser")
+  hiringManagerJobs Job[]          @relation("HiringManager")
+  statusChanges     ApplicationStatusHistory[] @relation("ChangedByUser")
+  feedback          ApplicationFeedback[]
+  tasks             RecruiterTask[]
+  emailLogs         EmailLog[]
+  interviews        InterviewParticipant[]
 
-  @@map("feedback")
+  @@map("users")
 }
 
-// College Rankings (HR Editable)
-model College {
-  id        String       @id @default(uuid())
-  name      String       @unique
-  tier      CollegeTier
-  bonusScore Int         @default(0)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+model Department {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
-  @@map("colleges")
+  jobs Job[]
+
+  @@map("departments")
 }
 
-enum CollegeTier {
-  TIER_1 // +10 points
-  TIER_2 // +5 points
-  TIER_3 // 0 points
-}
-
-// Event Log (For event-driven architecture tracking)
-model EventLog {
+model Skill {
   id        String   @id @default(uuid())
-  eventType String
-  payload   Json
-  status    String // SUCCESS, FAILED, PENDING
-  error     String?  @db.Text
-  createdAt DateTime @default(now())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
 
-  @@map("event_logs")
+  jobSkills       JobSkill[]
+  candidateSkills CandidateSkill[]
+  appSkillMatches ApplicationSkillMatch[]
+
+  @@map("skills")
+}
+
+model Job {
+  id                String    @id @default(uuid())
+  title             String
+  shortDescription  String    @map("short_description")
+  fullDescription   String    @map("full_description")
+  location          String
+  departmentId      String?   @map("department_id")
+  hiringManagerId   String?   @map("hiring_manager_id")
+  jobType           JobType   @default(FULL_TIME) @map("job_type")
+  industry          String?
+  experienceRequired String?  @map("experience_required")
+  salaryRange       String?   @map("salary_range")
+  numberOfPositions Int       @default(1) @map("number_of_positions")
+  targetDate        DateTime? @map("target_date")
+  status            JobStatus @default(IN_PROGRESS)
+  llmPrompt         String?   @map("llm_prompt")
+  scoringCriteria   Json?     @map("scoring_criteria")
+  createdById       String    @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  department     Department?  @relation(fields: [departmentId], references: [id])
+  hiringManager  User?        @relation("HiringManager", fields: [hiringManagerId], references: [id])
+  createdBy      User         @relation("CreatedByUser", fields: [createdById], references: [id])
+  skills         JobSkill[]
+  applications   Application[]
+  questions      InterviewQuestion[]
+  jobQuestions   JobQuestion[]
+  scoringFactors JobScoringFactor[]
+
+  @@map("jobs")
+}
+
+model JobSkill {
+  jobId   String @map("job_id")
+  skillId String @map("skill_id")
+
+  job   Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id])
+
+  @@id([jobId, skillId])
+  @@map("job_skills")
+}
+
+model Candidate {
+  id              String    @id @default(uuid())
+  fullName        String    @map("full_name")
+  email           String    @unique
+  phone           String?
+  linkedinUrl     String?   @map("linkedin_url")
+  profilePhotoUrl String?   @map("profile_photo_url")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  account      CandidateAccount?
+  skills       CandidateSkill[]
+  applications Application[]
+
+  @@map("candidates")
+}
+
+model CandidateAccount {
+  id           String   @id @default(uuid())
+  candidateId  String   @unique @map("candidate_id")
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@map("candidate_accounts")
+}
+
+model CandidateSkill {
+  candidateId     String   @map("candidate_id")
+  skillId         String   @map("skill_id")
+  confidenceScore Decimal? @map("confidence_score")
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  skill     Skill     @relation(fields: [skillId], references: [id])
+
+  @@id([candidateId, skillId])
+  @@map("candidate_skills")
+}
+
+model Application {
+  id             String            @id @default(uuid())
+  candidateId    String            @map("candidate_id")
+  jobId          String            @map("job_id")
+  resumeUrl      String            @map("resume_url")
+  resumeText     String?           @map("resume_text")
+  status         ApplicationStatus @default(APPLIED)
+  currentStage   String?           @map("current_stage")
+  score          Int?
+  warningMessage String?           @map("warning_message")
+  llmAnalysis    Json?             @map("llm_analysis")
+  appliedAt      DateTime          @default(now()) @map("applied_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  deletedAt      DateTime?         @map("deleted_at")
+
+  candidate     Candidate                  @relation(fields: [candidateId], references: [id])
+  job           Job                        @relation(fields: [jobId], references: [id])
+  interviews    Interview[]
+  statusHistory ApplicationStatusHistory[]
+  feedback      ApplicationFeedback[]
+  llmLogs       LlmAnalysisLog[]
+  skillMatches  ApplicationSkillMatch[]
+  answers       ApplicationAnswer[]
+  factorScores  ApplicationFactorScore[]
+  aiLogs        AiProcessingLog[]
+  emailLogs     EmailLog[]
+
+  @@map("applications")
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid())
+  applicationId String             @map("application_id")
+  oldStatus     ApplicationStatus? @map("old_status")
+  newStatus     ApplicationStatus  @map("new_status")
+  changedById   String             @map("changed_by")
+  changedAt     DateTime           @default(now()) @map("changed_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedBy   User        @relation("ChangedByUser", fields: [changedById], references: [id])
+
+  @@map("application_status_history")
+}
+
+model ApplicationFeedback {
+  id            String   @id @default(uuid())
+  applicationId String   @map("application_id")
+  givenById     String   @map("given_by")
+  feedbackText  String   @map("feedback_text")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  givenBy     User        @relation(fields: [givenById], references: [id])
+
+  @@map("application_feedback")
+}
+
+model LlmAnalysisLog {
+  id                  String   @id @default(uuid())
+  applicationId       String   @map("application_id")
+  skillMatchScore     Decimal? @map("skill_match_score")
+  collegeScore        Decimal? @map("college_score")
+  originalityScore    Decimal? @map("originality_score")
+  projectQualityScore Decimal? @map("project_quality_score")
+  overallScore        Decimal? @map("overall_score")
+  aiGeneratedFlag     Boolean? @map("ai_generated_flag")
+  missingSkills       String?  @map("missing_skills")
+  llmRawResponse      Json?    @map("llm_raw_response")
+  analyzedAt          DateTime @default(now()) @map("analyzed_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("llm_analysis_logs")
+}
+
+model ApplicationSkillMatch {
+  id            String   @id @default(uuid())
+  applicationId String   @map("application_id")
+  skillId       String   @map("skill_id")
+  matchScore    Decimal? @map("match_score")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  skill       Skill       @relation(fields: [skillId], references: [id])
+
+  @@map("application_skill_match")
+}
+
+model Interview {
+  id              String          @id @default(uuid())
+  applicationId   String          @map("application_id")
+  scheduledAt     DateTime?       @map("scheduled_at")
+  durationMinutes Int?            @map("duration_minutes")
+  meetingLink     String?         @map("meeting_link")
+  interviewType   String?         @map("interview_type")
+  status          InterviewStatus @default(SCHEDULED)
+  feedback        String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  application  Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  participants InterviewParticipant[]
+
+  @@map("interviews")
+}
+
+model InterviewParticipant {
+  interviewId String @map("interview_id")
+  userId      String @map("user_id")
+  role        String @default("INTERVIEWER")
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@id([interviewId, userId])
+  @@map("interview_participants")
+}
+
+model InterviewQuestion {
+  id             String   @id @default(uuid())
+  jobId          String   @map("job_id")
+  question       String
+  expectedAnswer String?  @map("expected_answer")
+  generatedByAi  Boolean  @default(false) @map("generated_by_ai")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("interview_questions")
+}
+
+model EmailTemplate {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  subject      String
+  bodyTemplate String   @map("body_template")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  logs EmailLog[]
+
+  @@map("email_templates")
+}
+
+model EmailLog {
+  id              String   @id @default(uuid())
+  applicationId   String   @map("application_id")
+  emailTemplateId String?  @map("email_template_id")
+  sentById        String?  @map("sent_by_id")
+  recipientEmail  String   @map("recipient_email")
+  status          String   @default("SENT")
+  sentAt          DateTime @default(now()) @map("sent_at")
+
+  application   Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  emailTemplate EmailTemplate? @relation(fields: [emailTemplateId], references: [id])
+  sentBy        User?          @relation(fields: [sentById], references: [id])
+
+  @@map("email_logs")
+}
+
+model RecruiterTask {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  task      String
+  status    String    @default("PENDING")
+  dueDate   DateTime? @map("due_date")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("recruiter_tasks")
+}
+
+model JobQuestion {
+  id           String   @id @default(uuid())
+  jobId        String   @map("job_id")
+  question     String
+  questionType String   @default("TEXT") @map("question_type")
+  isRequired   Boolean  @default(false) @map("is_required")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  job     Job                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  answers ApplicationAnswer[]
+
+  @@map("job_questions")
+}
+
+model ApplicationAnswer {
+  id            String   @id @default(uuid())
+  applicationId String   @map("application_id")
+  questionId    String   @map("question_id")
+  answerText    String   @map("answer_text")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  question    JobQuestion @relation(fields: [questionId], references: [id])
+
+  @@map("application_answers")
+}
+
+model JobScoringFactor {
+  id         String   @id @default(uuid())
+  jobId      String   @map("job_id")
+  factorName String   @map("factor_name")
+  weight     Decimal
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  job          Job                      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  factorScores ApplicationFactorScore[]
+
+  @@map("job_scoring_factors")
+}
+
+model ApplicationFactorScore {
+  id            String  @id @default(uuid())
+  applicationId String  @map("application_id")
+  factorId      String  @map("factor_id")
+  rawScore      Decimal @map("raw_score")
+  weightedScore Decimal @map("weighted_score")
+
+  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  factor      JobScoringFactor @relation(fields: [factorId], references: [id])
+
+  @@map("application_factor_scores")
+}
+
+model AiProcessingLog {
+  id              String    @id @default(uuid())
+  applicationId   String    @map("application_id")
+  processingStage String    @map("processing_stage")
+  status          String    @default("PENDING")
+  errorMessage    String?   @map("error_message")
+  retryCount      Int       @default(0) @map("retry_count")
+  processedAt     DateTime? @map("processed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_processing_logs")
+}
+
+model SystemEvent {
+  id         String   @id @default(uuid())
+  eventType  String   @map("event_type")
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  payload    Json?
+  processed  Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("system_events")
 }

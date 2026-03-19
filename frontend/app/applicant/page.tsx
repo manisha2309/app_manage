@@ -1,5 +1,6 @@
-"use client";
 
+"use client";
+import api from "@/lib/api";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -67,50 +68,95 @@ export default function ApplicantPage() {
     experience: "",
     currentLocation: "",
   });
-
-  useEffect(() => {
+useEffect(() => {
+  (async () => {
     const userType = localStorage.getItem("userType");
     if (userType !== "applicant") {
       router.push("/login");
     }
 
-    // ✅ STORAGE CLEANUP FULLY DISABLED
-    // Using Docker + PostgreSQL for unlimited storage
-    // Data is automatically synced to database via hybrid storage service
     try {
       const existingApps = localStorage.getItem("applications");
       if (existingApps) {
         const apps = JSON.parse(existingApps);
         const totalSize = new Blob([existingApps]).size;
-        
-        console.log('📊 Storage Status (Read-Only):');
-        console.log('- Total applications:', apps.length);
-        console.log('- Storage size:', Math.round(totalSize / 1024), 'KB');
-        console.log('- PostgreSQL: Active (unlimited storage)');
-        console.log('- Automatic cleanup: DISABLED');
-        
-        // Update storage info display only
         setStorageInfo({ apps: apps.length, sizeKB: Math.round(totalSize / 1024) });
-        
-        // ⚠️ NO AUTOMATIC CLEANUP - Data is precious!
-        // ALL CLEANUP CODE REMOVED TO PREVENT DATA LOSS
-        // localStorage is just a cache - PostgreSQL has the real data
       }
     } catch (error) {
-      console.error('⚠️ Error reading storage info:', error);
-      // DO NOT delete data on errors - just log it
-      console.log('📝 Storage info unavailable, but data is safe in PostgreSQL');
+      console.error('Error reading storage info:', error);
     }
 
-    // Load jobs from localStorage - only show active jobs to applicants
-    const savedJobs = localStorage.getItem("jobOpenings");
-    if (savedJobs) {
-      const allJobs = JSON.parse(savedJobs);
-      // Filter out paused jobs (isActive === false)
-      const activeJobs = allJobs.filter((job: any) => job.isActive !== false);
-      setJobs(activeJobs);
+    // Load jobs from API
+    try {
+      const apiJobs = await api.jobs.getAll(false);
+      const formatted = apiJobs.map((job: any) => ({
+        id: job.id,
+        postingTitle: job.title,
+        departmentName: job.department,
+        location: job.location,
+        jobType: job.type === 'FULL_TIME' ? 'Full time' : job.type,
+        numPositions: job.numberOfPositions || 1,
+        jobDescription: job.fullDescription,
+        requiredSkills: job.requirements?.skills?.join(', ') || '',
+        salary: job.ctcRange || 'None',
+        isActive: job.isActive,
+        scoringCriteria: job.scoringCriteria,
+      }));
+      setJobs(formatted);
+    } catch (err) {
+      console.error('Failed to load jobs from API:', err);
+      const savedJobs = localStorage.getItem("jobOpenings");
+      if (savedJobs) {
+        const allJobs = JSON.parse(savedJobs);
+        const activeJobs = allJobs.filter((job: any) => job.isActive !== false);
+        setJobs(activeJobs);
+      }
     }
-  }, [router]);
+  })();
+}, [router]);
+  // useEffect(() => {
+  //   const userType = localStorage.getItem("userType");
+  //   if (userType !== "applicant") {
+  //     router.push("/login");
+  //   }
+
+  //   // ✅ STORAGE CLEANUP FULLY DISABLED
+  //   // Using Docker + PostgreSQL for unlimited storage
+  //   // Data is automatically synced to database via hybrid storage service
+  //   try {
+  //     const existingApps = localStorage.getItem("applications");
+  //     if (existingApps) {
+  //       const apps = JSON.parse(existingApps);
+  //       const totalSize = new Blob([existingApps]).size;
+        
+  //       console.log('📊 Storage Status (Read-Only):');
+  //       console.log('- Total applications:', apps.length);
+  //       console.log('- Storage size:', Math.round(totalSize / 1024), 'KB');
+  //       console.log('- PostgreSQL: Active (unlimited storage)');
+  //       console.log('- Automatic cleanup: DISABLED');
+        
+  //       // Update storage info display only
+  //       setStorageInfo({ apps: apps.length, sizeKB: Math.round(totalSize / 1024) });
+        
+  //       // ⚠️ NO AUTOMATIC CLEANUP - Data is precious!
+  //       // ALL CLEANUP CODE REMOVED TO PREVENT DATA LOSS
+  //       // localStorage is just a cache - PostgreSQL has the real data
+  //     }
+  //   } catch (error) {
+  //     console.error('⚠️ Error reading storage info:', error);
+  //     // DO NOT delete data on errors - just log it
+  //     console.log('📝 Storage info unavailable, but data is safe in PostgreSQL');
+  //   }
+
+  //   // Load jobs from localStorage - only show active jobs to applicants
+  //   const savedJobs = localStorage.getItem("jobOpenings");
+  //   if (savedJobs) {
+  //     const allJobs = JSON.parse(savedJobs);
+  //     // Filter out paused jobs (isActive === false)
+  //     const activeJobs = allJobs.filter((job: any) => job.isActive !== false);
+  //     setJobs(activeJobs);
+  //   }
+  // }, [router]);
 
   const handleLogout = () => {
     localStorage.removeItem("userType");
@@ -370,39 +416,78 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
     let resumeText = '';
 
     // Convert resume file to base64 for localStorage storage
-    if (applicationForm.resumeFile) {
-      try {
-        const base64Resume = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(applicationForm.resumeFile as File);
-        });
+    // if (applicationForm.resumeFile) {
+    //   try {
+    //     const base64Resume = await new Promise<string>((resolve, reject) => {
+    //       const reader = new FileReader();
+    //       reader.onload = () => resolve(reader.result as string);
+    //       reader.onerror = reject;
+    //       reader.readAsDataURL(applicationForm.resumeFile as File);
+    //     });
 
-        // Extract text from PDF
-        let extractedText = '';
-        if (applicationForm.resumeFile.type === 'application/pdf') {
-          extractedText = await extractTextFromPDF(applicationForm.resumeFile);
-        }
+    //     // Extract text from PDF
+    //     let extractedText = '';
+    //     if (applicationForm.resumeFile.type === 'application/pdf') {
+    //       extractedText = await extractTextFromPDF(applicationForm.resumeFile);
+    //     }
 
-        resumeData = {
-          name: applicationForm.resumeFile.name,
-          type: applicationForm.resumeFile.type,
-          size: applicationForm.resumeFile.size,
-          data: base64Resume,
-          extractedText: extractedText,
-          uploadedDate: new Date().toISOString(),
-        };
+    //     resumeData = {
+    //       name: applicationForm.resumeFile.name,
+    //       type: applicationForm.resumeFile.type,
+    //       size: applicationForm.resumeFile.size,
+    //       data: base64Resume,
+    //       extractedText: extractedText,
+    //       uploadedDate: new Date().toISOString(),
+    //     };
         
-        resumeText = extractedText;
-        console.log('📦 Resume uploaded:', applicationForm.resumeFile.name);
-        console.log('📝 Text extracted:', extractedText.length, 'characters');
-      } catch (error) {
-        console.error('❌ Error uploading resume:', error);
-        alert("Error uploading resume. Please try again.");
-        return;
-      }
-    } else {
+    //     resumeText = extractedText;
+    //     console.log('📦 Resume uploaded:', applicationForm.resumeFile.name);
+    //     console.log('📝 Text extracted:', extractedText.length, 'characters');
+    //   } catch (error) {
+    //     console.error('❌ Error uploading resume:', error);
+    //     alert("Error uploading resume. Please try again.");
+    //     return;
+    //   }
+    // }
+    if (applicationForm.resumeFile) {
+  try {
+    // Upload resume file to backend
+    const formData = new FormData();
+    formData.append('resume', applicationForm.resumeFile);
+
+    const uploadResponse = await fetch('http://localhost:3001/api/upload/resume', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!uploadResponse.ok) throw new Error('Upload failed');
+
+    const uploadResult = await uploadResponse.json();
+
+    // Extract text from PDF
+    let extractedText = '';
+    if (applicationForm.resumeFile.type === 'application/pdf') {
+      extractedText = await extractTextFromPDF(applicationForm.resumeFile);
+    }
+
+    resumeData = {
+      name: applicationForm.resumeFile.name,
+      type: applicationForm.resumeFile.type,
+      size: applicationForm.resumeFile.size,
+      url: uploadResult.url,
+      extractedText: extractedText,
+      uploadedDate: new Date().toISOString(),
+    };
+
+    resumeText = extractedText;
+    console.log('📦 Resume uploaded to backend:', uploadResult.url);
+  } catch (error) {
+    console.error('❌ Error uploading resume:', error);
+    alert("Error uploading resume. Please try again.");
+    return;
+  }
+}
+     else {
       // Use resume from profile if available
       const userProfile = localStorage.getItem("userProfile");
       if (userProfile) {
@@ -457,7 +542,8 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
       phone: applicationForm.phone,
       currentLocation: applicationForm.currentLocation,
       experience: applicationForm.experience,
-      resume: applicationForm.resume,
+      // resume: applicationForm.resume,
+      resume: resumeData?.url || applicationForm.resume,
       resumeData: resumeData,
       coverLetter: applicationForm.coverLetter,
       skills: selectedJob.requiredSkills || "",

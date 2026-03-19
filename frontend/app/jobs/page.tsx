@@ -1,5 +1,5 @@
 "use client";
-
+import api from "@/lib/api";
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
@@ -49,90 +49,200 @@ export default function JobOpeningsPage() {
     jobDescription: "",
   });
 
-  // Load jobs from localStorage on mount
-  useEffect(() => {
-    const savedJobs = localStorage.getItem("jobOpenings");
-    const savedApplications = localStorage.getItem("applications");
+
+  // // Load jobs from localStorage on mount
+  // useEffect(() => {
+  //   const savedJobs = localStorage.getItem("jobOpenings");
+  //   const savedApplications = localStorage.getItem("applications");
     
-    if (savedJobs) {
-      const jobsList = JSON.parse(savedJobs);
+  //   if (savedJobs) {
+  //     const jobsList = JSON.parse(savedJobs);
       
-      // Calculate actual applicant count from applications and backfill isActive field
-      if (savedApplications) {
-        const applications = JSON.parse(savedApplications);
-        const updatedJobs = jobsList.map((job: any) => {
-          const applicantCount = applications.filter((app: any) => app.jobId === job.id).length;
-          return { 
-            ...job, 
-            applicants: applicantCount,
-            isActive: job.isActive !== undefined ? job.isActive : true, // Backfill for old jobs
-            originalStatus: job.originalStatus || job.status,
-          };
-        });
-        setJobs(updatedJobs);
-        // Update localStorage with correct counts and backfilled fields
-        localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
-      } else {
-        const updatedJobs = jobsList.map((job: any) => ({
-          ...job,
-          isActive: job.isActive !== undefined ? job.isActive : true,
-          originalStatus: job.originalStatus || job.status,
+  //     // Calculate actual applicant count from applications and backfill isActive field
+  //     if (savedApplications) {
+  //       const applications = JSON.parse(savedApplications);
+  //       const updatedJobs = jobsList.map((job: any) => {
+  //         const applicantCount = applications.filter((app: any) => app.jobId === job.id).length;
+  //         return { 
+  //           ...job, 
+  //           applicants: applicantCount,
+  //           isActive: job.isActive !== undefined ? job.isActive : true, // Backfill for old jobs
+  //           originalStatus: job.originalStatus || job.status,
+  //         };
+  //       });
+  //       setJobs(updatedJobs);
+  //       // Update localStorage with correct counts and backfilled fields
+  //       localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+  //     } else {
+  //       const updatedJobs = jobsList.map((job: any) => ({
+  //         ...job,
+  //         isActive: job.isActive !== undefined ? job.isActive : true,
+  //         originalStatus: job.originalStatus || job.status,
+  //       }));
+  //       setJobs(updatedJobs);
+  //       localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+  //     }
+  //   }
+  // }, []);
+  useEffect(() => {
+    const loadJobs = async () => {
+      try {
+        const apiJobs = await api.jobs.getAll(true);
+        const formatted = apiJobs.map((job: any) => ({
+          id: job.id,
+          postingTitle: job.title,
+          departmentName: job.department,
+          location: job.location,
+          jobType: job.type === 'FULL_TIME' ? 'Full time' : job.type,
+          numPositions: job.numberOfPositions || 1,
+          applicants: job._count?.applications || 0,
+          status: job.status === 'IN_PROGRESS' ? 'In-progress' : job.status,
+          isActive: job.isActive,
+          originalStatus: job.status,
+          dateOpened: job.createdAt,
+          scoringCriteria: job.scoringCriteria,
+          jobDescription: job.fullDescription,
+          requiredSkills: job.requirements?.skills?.join(', ') || '',
+          industry: job.industry || 'Computer',
+          salary: job.ctcRange || 'None',
+          remoteJob: job.location === 'Remote',
         }));
-        setJobs(updatedJobs);
-        localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+        setJobs(formatted);
+      } catch (err) {
+        console.error('Failed to load jobs from API, trying localStorage:', err);
+        const savedJobs = localStorage.getItem("jobOpenings");
+        if (savedJobs) setJobs(JSON.parse(savedJobs));
       }
-    }
+    };
+    loadJobs();
   }, []);
 
-  const handleCreateJob = () => {
+  
+  // const handleCreateJob = () => {
+  //   if (!formData.postingTitle || !formData.departmentName) {
+  //     alert("Please fill in required fields (Posting Title and Department Name)");
+  //     return;
+  //   }
+
+  //   const newJob = {
+  //     id: Date.now(),
+  //     ...formData,
+  //     location: formData.remoteJob ? "Remote" : `${formData.city}, ${formData.province}`,
+  //     applicants: 0,
+  //     status: formData.jobOpeningStatus,
+  //     originalStatus: formData.jobOpeningStatus,
+  //     isActive: true,
+  //     scoringCriteria: recruitmentCriteria, // Save recruitment criteria
+  //   };
+
+  //   const updatedJobs = [...jobs, newJob];
+  //   setJobs(updatedJobs);
+  //   localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+  //   setIsCreateDialogOpen(false);
+    
+  //   // Reset form
+  //   setFormData({
+  //     postingTitle: "",
+  //     title: "Developer",
+  //     assignedRecruiter: "",
+  //     targetDate: "",
+  //     jobOpeningStatus: "In-progress",
+  //     industry: "Computer",
+  //     salary: "None",
+  //     departmentName: "",
+  //     hiringManager: "None",
+  //     numPositions: "1",
+  //     dateOpened: new Date().toISOString().split("T")[0],
+  //     jobType: "Full time",
+  //     workExperience: "None",
+  //     requiredSkills: "",
+  //     remoteJob: false,
+  //     city: "",
+  //     province: "",
+  //     country: "-None-",
+  //     postalCode: "",
+  //     jobDescription: "",
+  //   });
+  //   // Reset recruitment criteria
+  //   setRecruitmentCriteria(defaultCriteria);
+  // };
+const handleCreateJob = async () => {
     if (!formData.postingTitle || !formData.departmentName) {
       alert("Please fill in required fields (Posting Title and Department Name)");
       return;
     }
 
-    const newJob = {
-      id: Date.now(),
-      ...formData,
-      location: formData.remoteJob ? "Remote" : `${formData.city}, ${formData.province}`,
-      applicants: 0,
-      status: formData.jobOpeningStatus,
-      originalStatus: formData.jobOpeningStatus,
-      isActive: true,
-      scoringCriteria: recruitmentCriteria, // Save recruitment criteria
-    };
+    try {
+      const created = await api.jobs.create({
+        title: formData.postingTitle,
+        department: formData.departmentName,
+        location: formData.remoteJob ? "Remote" : `${formData.city}, ${formData.province}`,
+        type: formData.jobType === 'Full time' ? 'FULL_TIME' : formData.jobType.toUpperCase() as any,
+        shortDescription: formData.jobDescription || formData.postingTitle,
+        fullDescription: formData.jobDescription || formData.postingTitle,
+        requirements: {
+          skills: formData.requiredSkills ? formData.requiredSkills.split(',').map((s: string) => s.trim()) : [],
+          experience: formData.workExperience,
+          education: '',
+        },
+        ctcRange: formData.salary !== 'None' ? formData.salary : null,
+        isActive: true,
+        industry: formData.industry,
+        scoringCriteria: recruitmentCriteria,
+        createdById: '',
+      } as any);
 
-    const updatedJobs = [...jobs, newJob];
-    setJobs(updatedJobs);
-    localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
-    setIsCreateDialogOpen(false);
-    
-    // Reset form
-    setFormData({
-      postingTitle: "",
-      title: "Developer",
-      assignedRecruiter: "",
-      targetDate: "",
-      jobOpeningStatus: "In-progress",
-      industry: "Computer",
-      salary: "None",
-      departmentName: "",
-      hiringManager: "None",
-      numPositions: "1",
-      dateOpened: new Date().toISOString().split("T")[0],
-      jobType: "Full time",
-      workExperience: "None",
-      requiredSkills: "",
-      remoteJob: false,
-      city: "",
-      province: "",
-      country: "-None-",
-      postalCode: "",
-      jobDescription: "",
-    });
-    // Reset recruitment criteria
-    setRecruitmentCriteria(defaultCriteria);
+      const newJob = {
+        id: created.id,
+        postingTitle: created.title,
+        departmentName: created.department,
+        location: created.location,
+        jobType: formData.jobType,
+        numPositions: formData.numPositions,
+        applicants: 0,
+        status: formData.jobOpeningStatus,
+        isActive: true,
+        originalStatus: formData.jobOpeningStatus,
+        dateOpened: created.createdAt,
+        scoringCriteria: recruitmentCriteria,
+        jobDescription: formData.jobDescription,
+        requiredSkills: formData.requiredSkills,
+        industry: formData.industry,
+        salary: formData.salary,
+        remoteJob: formData.remoteJob,
+      };
+
+      setJobs([...jobs, newJob]);
+      setIsCreateDialogOpen(false);
+      setFormData({
+        postingTitle: "",
+        title: "Developer",
+        assignedRecruiter: "",
+        targetDate: "",
+        jobOpeningStatus: "In-progress",
+        industry: "Computer",
+        salary: "None",
+        departmentName: "",
+        hiringManager: "None",
+        numPositions: "1",
+        dateOpened: new Date().toISOString().split("T")[0],
+        jobType: "Full time",
+        workExperience: "None",
+        requiredSkills: "",
+        remoteJob: false,
+        city: "",
+        province: "",
+        country: "-None-",
+        postalCode: "",
+        jobDescription: "",
+      });
+      setRecruitmentCriteria(defaultCriteria);
+
+    } catch (err) {
+      console.error('Failed to save job:', err);
+      alert('Failed to save job. Please try again.');
+    }
   };
-
   const handleDeleteJob = (id: number) => {
     if (confirm("Are you sure you want to delete this job opening?")) {
       const updatedJobs = jobs.filter(job => job.id !== id);

@@ -18,9 +18,13 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
+    // if (username === "admin" && password === "admin") {
+    //   localStorage.setItem("token", "admin-token-bypass");
+    //   router.push("/admin");
     if (username === "admin" && password === "admin") {
-      localStorage.setItem("userType", "admin");
-      router.push("/admin");
+  localStorage.setItem("token", "admin-token-bypass");
+  localStorage.setItem("userType", "admin");
+  router.push("/admin");
     } else if (username === "user" && password === "user") {
       localStorage.setItem("userType", "applicant");
       router.push("/applicant");
@@ -96,3 +100,4 @@ export default function LoginPage() {
     </div>
   );
 }
+

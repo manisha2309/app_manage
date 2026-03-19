@@ -1,5 +1,5 @@
 "use client";
-
+import api from "@/lib/api";
 import { useState, useEffect } from "react";
 import type { ReactElement } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1013,67 +1013,156 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
       setIsAnalyzing(false);
     }
   };
-
-  const handleScheduleInterview = async () => {
+const handleScheduleInterview = async () => {
     if (!interviewFormData.date || !interviewFormData.time || !interviewFormData.interviewer) {
       alert("Please fill in all required fields");
       return;
     }
 
-    const newInterview = {
-      id: Date.now(),
-      candidateName: selectedCandidate.applicantName,
-      position: selectedCandidate.jobTitle,
-      interviewType: "Technical Round",
-      date: interviewFormData.date,
-      time: interviewFormData.time,
-      duration: "60",
-      interviewer: interviewFormData.interviewer,
-      location: interviewFormData.location || "Virtual",
-      status: "Scheduled",
-    };
+//     try {
+//       // Save to backend API
+//       const scheduledAt = new Date(`${interviewFormData.date}T${interviewFormData.time}`).toISOString();
+//   await api.interviews.create({
+//   applicationId: selectedCandidate.id,
+//   scheduledAt,
+//   meetingLink: interviewFormData.location || 'Virtual',
+//   interviewerId: selectedCandidate.id,
+//   status: 'SCHEDULED',
+//   suggestedQuestions: { interviewer: interviewFormData.interviewer },
+// });
+try {
+      // Fetch real application ID from backend using candidate email
+      const allApps = await api.applications.getAll();
+      const realApp = allApps.find((a: any) => 
+        a.applicant?.email === selectedCandidate.email || 
+        a.applicant?.name === selectedCandidate.applicantName
+      );
 
-    const savedInterviews = JSON.parse(localStorage.getItem("interviews") || "[]");
-    localStorage.setItem("interviews", JSON.stringify([...savedInterviews, newInterview]));
+      if (!realApp) {
+        alert("Could not find application in database. Please try from the Interviews page.");
+        return;
+      }
 
-    // Update candidate status
-    const updatedCandidates = candidates.map(c => 
-      c.id === selectedCandidate.id ? { ...c, status: "Interview Scheduled" } : c
-    );
-    setCandidates(updatedCandidates);
-    await storageService.saveApplications(updatedCandidates);
-
-    setIsScheduleDialogOpen(false);
-    setIsProfileDialogOpen(false);
-    setInterviewFormData({ date: "", time: "", interviewer: "", location: "" });
-    alert("Interview scheduled successfully!");
-  };
-
-  const handleDeleteCandidate = async (candidateId: number) => {
-    if (confirm("Are you sure you want to delete this candidate?")) {
-      const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+      const scheduledAt = new Date(`${interviewFormData.date}T${interviewFormData.time}`).toISOString();
+      await api.interviews.create({
+        applicationId: realApp.id,
+        scheduledAt,
+        meetingLink: interviewFormData.location || 'Virtual',
+        interviewerId: realApp.applicantId || realApp.id,
+        status: 'SCHEDULED',
+        suggestedQuestions: { interviewer: interviewFormData.interviewer },
+      });
+      // Update candidate status
+      const updatedCandidates = candidates.map(c =>
+        c.id === selectedCandidate.id ? { ...c, status: "Interview Scheduled" } : c
+      );
       setCandidates(updatedCandidates);
       await storageService.saveApplications(updatedCandidates);
+
+      setIsScheduleDialogOpen(false);
+      setIsProfileDialogOpen(false);
+      setInterviewFormData({ date: "", time: "", interviewer: "", location: "" });
+      alert("Interview scheduled successfully!");
+
+    } catch (err) {
+      console.error('Failed to schedule interview:', err);
+      alert("Failed to schedule interview. Please try again.");
+    }
+  };
+  // const handleScheduleInterview = async () => {
+  //   if (!interviewFormData.date || !interviewFormData.time || !interviewFormData.interviewer) {
+  //     alert("Please fill in all required fields");
+  //     return;
+  //   }
+
+  //   const newInterview = {
+  //     id: Date.now(),
+  //     candidateName: selectedCandidate.applicantName,
+  //     position: selectedCandidate.jobTitle,
+  //     interviewType: "Technical Round",
+  //     date: interviewFormData.date,
+  //     time: interviewFormData.time,
+  //     duration: "60",
+  //     interviewer: interviewFormData.interviewer,
+  //     location: interviewFormData.location || "Virtual",
+  //     status: "Scheduled",
+  //   };
+
+  //   const savedInterviews = JSON.parse(localStorage.getItem("interviews") || "[]");
+  //   localStorage.setItem("interviews", JSON.stringify([...savedInterviews, newInterview]));
+
+  //   // Update candidate status
+  //   const updatedCandidates = candidates.map(c => 
+  //     c.id === selectedCandidate.id ? { ...c, status: "Interview Scheduled" } : c
+  //   );
+  //   setCandidates(updatedCandidates);
+  //   await storageService.saveApplications(updatedCandidates);
+
+  //   setIsScheduleDialogOpen(false);
+  //   setIsProfileDialogOpen(false);
+  //   setInterviewFormData({ date: "", time: "", interviewer: "", location: "" });
+  //   alert("Interview scheduled successfully!");
+  // };
+
+  // const handleDeleteCandidate = async (candidateId: number) => {
+  //   if (confirm("Are you sure you want to delete this candidate?")) {
+  //     const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+  //     setCandidates(updatedCandidates);
+  //     await storageService.saveApplications(updatedCandidates);
+  //   }
+  // };
+  const handleDeleteCandidate = async (candidateId: any) => {
+    if (confirm("Are you sure you want to delete this candidate?")) {
+      try {
+        await api.applications.delete(candidateId);
+        const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+        setCandidates(updatedCandidates);
+        await storageService.saveApplications(updatedCandidates);
+      } catch (err) {
+        console.error('Failed to delete candidate:', err);
+        alert("Failed to delete candidate. Please try again.");
+      }
     }
   };
 
-  const handleDownloadResume = (candidate: any) => {
-    if (candidate.resumeData && candidate.resumeData.data) {
-      // Download from stored base64 data
-      const link = document.createElement('a');
-      link.href = candidate.resumeData.data;
-      link.download = candidate.resumeData.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } else if (candidate.resume) {
-      // Fallback: alert that file needs to be re-uploaded
-      alert("Resume file needs to be re-uploaded with the new system. Original filename: " + candidate.resume);
+  // const handleDownloadResume = (candidate: any) => {
+  //   if (candidate.resumeData && candidate.resumeData.data) {
+  //     // Download from stored base64 data
+  //     const link = document.createElement('a');
+  //     link.href = candidate.resumeData.data;
+  //     link.download = candidate.resumeData.name;
+  //     document.body.appendChild(link);
+  //     link.click();
+  //     document.body.removeChild(link);
+  //   } else if (candidate.resume) {
+  //     // Fallback: alert that file needs to be re-uploaded
+  //     alert("Resume file needs to be re-uploaded with the new system. Original filename: " + candidate.resume);
+  //   } else {
+  //     alert("Resume not available for download");
+  //   }
+  // };
+const handleDownloadResume = (candidate: any) => {
+  if (candidate.resumeData && candidate.resumeData.data) {
+    const link = document.createElement('a');
+    link.href = candidate.resumeData.data;
+    link.download = candidate.resumeData.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } else if (candidate.resume) {
+    if (candidate.resume.startsWith('http')) {
+      window.open(candidate.resume, '_blank');
     } else {
-      alert("Resume not available for download");
+      // const resumeUrl = `http://localhost:3001/uploads/resumes/${candidate.resume}`;
+      // window.open(resumeUrl, '_blank');
+      const cleanFilename = candidate.resume.replace(/\.+$/, ''); // remove trailing dots
+const resumeUrl = `http://localhost:3001/uploads/resumes/${cleanFilename}`;
+window.open(resumeUrl, '_blank');
     }
-  };
-
+  } else {
+    alert("No resume available for download");
+  }
+};
   const handleRejectCandidate = async () => {
     if (!confirm("Are you sure you want to reject this candidate?")) return;
     
@@ -1275,7 +1364,9 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-4">
                             <span className="text-sm text-gray-500">
-                              Applied {new Date(candidate.appliedDate).toLocaleDateString()}
+                              Applied {candidate.appliedDate && candidate.appliedDate !== 'Invalid Date' 
+  ? new Date(candidate.appliedDate).toLocaleDateString() 
+  : new Date(candidate.submittedAt || Date.now()).toLocaleDateString()}
                             </span>
                           </div>
                           <div className="flex gap-2">

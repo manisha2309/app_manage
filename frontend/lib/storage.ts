@@ -8,7 +8,8 @@ import api, { type Application, type Job, type Interview } from './api';
 // Transform localStorage format to API format
 function transformToApiFormat(localStorageApp: any): any {
   return {
-    jobId: localStorageApp.jobId || 'default-job-id', // Default job for imports
+    // jobId: localStorageApp.jobId || 'default-job-id', // Default job for imports
+    jobId: localStorageApp.jobId || localStorageApp.id || 'default-job-id',
     applicantName: localStorageApp.applicantName,
     applicantEmail: localStorageApp.email,
     phone: localStorageApp.phone || 'N/A',
@@ -46,7 +47,8 @@ function transformToLocalFormat(apiApp: Application): any {
     aiAnalysis: llmAnalysis?.analysis || null,
     aiScore: apiApp.score || null,
     status: mapStatusToLocal(apiApp.status),
-    submittedDate: apiApp.submittedAt,
+    // submittedDate: apiApp.submittedAt,
+    appliedDate: apiApp.submittedAt,
     aiAnalyzedDate: apiApp.updatedAt,
     resumeData: llmAnalysis?.resumeData || null, // Preserve for frontend
     ragDetections: llmAnalysis?.ragDetections || null,
@@ -115,46 +117,76 @@ export const storageService = {
   /**
    * Save applications - Save to BOTH API and localStorage
    */
-  async saveApplications(applications: any[]): Promise<void> {
-    // Always save to localStorage immediately (fast)
-    localStorage.setItem('applications', JSON.stringify(applications));
+  // async saveApplications(applications: any[]): Promise<void> {
+  //   // Always save to localStorage immediately (fast)
+  //   localStorage.setItem('applications', JSON.stringify(applications));
     
-    // Then sync to API in background (slower but permanent)
-    try {
-      console.log(`💾 Syncing ${applications.length} applications to PostgreSQL...`);
+  //   // Then sync to API in background (slower but permanent)
+  //   try {
+  //     console.log(`💾 Syncing ${applications.length} applications to PostgreSQL...`);
       
-      // For each application, upsert to API
-      for (const app of applications) {
-        try {
-          if (!app.id || app.id.startsWith('temp-')) {
-            // New application - create
-            const apiData = transformToApiFormat(app);
-            await api.applications.create(apiData);
-          } else {
-            // Existing application - update
-            await api.applications.update(app.id, {
-              status: mapStatus(app.status),
-              llmAnalysis: {
-                analysis: app.aiAnalysis,
-                ragDetections: app.ragDetections,
-                githubVerification: app.githubVerification,
-              },
-              score: app.aiScore,
-              warningMessage: app.warningMessage,
-            });
-          }
-        } catch (err) {
-          console.error(`Failed to sync application ${app.id}:`, err);
-          // Continue with other applications
+  //     // For each application, upsert to API
+  //     for (const app of applications) {
+  //       try {
+  //         if (!app.id || String(app.id).startsWith('temp-')) {
+  //           // New application - create
+  //           const apiData = transformToApiFormat(app);
+  //           await api.applications.create(apiData);
+  //         } else {
+  //           // Existing application - update
+  //           await api.applications.update(String(app.id), {
+  //             status: mapStatus(app.status),
+  //             llmAnalysis: {
+  //               analysis: app.aiAnalysis,
+  //               ragDetections: app.ragDetections,
+  //               githubVerification: app.githubVerification,
+  //             },
+  //             score: app.aiScore,
+  //             warningMessage: app.warningMessage,
+  //           });
+  //         }
+  //       } catch (err) {
+  //         console.error(`Failed to sync application ${app.id}:`, err);
+  //         // Continue with other applications
+  //       }
+  //     }
+      
+  //     console.log('✅ Successfully synced to PostgreSQL');
+  //   } catch (error) {
+  //     console.error('❌ Failed to sync to API:', error);
+  //     // Data is still in localStorage, so not critical
+  //   }
+  // },
+  async saveApplications(applications: any[]): Promise<void> {
+  localStorage.setItem('applications', JSON.stringify(applications));
+
+  try {
+    for (const app of applications) {
+      try {
+        const apiData = transformToApiFormat(app);
+        
+        // Only create if jobId is valid
+        if (!apiData.jobId || apiData.jobId === 'default-job-id') {
+          console.warn('Skipping app with invalid jobId:', app.id);
+          continue;
+        }
+
+        // Always try to create — let the backend handle duplicates
+        await api.applications.create(apiData);
+        console.log('✅ Application saved to database');
+      } catch (err: any) {
+        // If already exists (409) that's fine, skip it
+        if (err.message && err.message.includes('Already applied')) {
+          console.log('ℹ️ Application already exists in database');
+        } else {
+          console.error('Failed to sync application:', err.message);
         }
       }
-      
-      console.log('✅ Successfully synced to PostgreSQL');
-    } catch (error) {
-      console.error('❌ Failed to sync to API:', error);
-      // Data is still in localStorage, so not critical
     }
-  },
+  } catch (error) {
+    console.error('Failed to sync to API:', error);
+  }
+},
 
   /**
    * Load jobs

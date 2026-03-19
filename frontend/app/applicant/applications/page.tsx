@@ -1,4 +1,19 @@
+
 "use client";
+import api from "@/lib/api";
+
+const mapApiStatus = (status: string) => {
+  const map: Record<string, string> = {
+    'SUBMITTED': 'Under Review',
+    'UNDER_REVIEW': 'Under Review',
+    'INTERVIEW_SCHEDULED': 'Interview Scheduled',
+    'INTERVIEWED': 'Interview Scheduled',
+    'ACCEPTED': 'Offer Extended',
+    'REJECTED': 'Rejected',
+    'ONBOARDING': 'Hired',
+  };
+  return map[status] || 'Under Review';
+};
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -45,16 +60,48 @@ export default function MyApplicationsPage() {
   const [selectedJob, setSelectedJob] = useState<any>(null);
 
   useEffect(() => {
-    const savedApplications = localStorage.getItem("applications");
-    if (savedApplications) {
-      setApplications(JSON.parse(savedApplications));
+  (async () => {
+    try {
+      const apiApps = await api.applications.getAll();
+      const formatted = apiApps.map((app: any) => ({
+        id: app.id,
+        jobId: app.jobId,
+        jobTitle: app.job?.title || '',
+        department: app.job?.department || '',
+        // location: app.job?.location || '',
+        // location: app.job?.location || app.applicant?.resumeUrl || 'Remote',
+        location: app.job?.location || 'Remote',
+        jobType: app.job?.type || '',
+        salary: app.job?.ctcRange || 'None',
+        appliedDate: app.submittedAt,
+        status: mapApiStatus(app.status),
+        applicantName: app.applicant?.name || '',
+        email: app.applicant?.email || '',
+        phone: app.applicant?.phone || '',
+        resume: app.applicant?.resumeUrl || '',
+      }));
+      setApplications(formatted);
+    } catch (err) {
+      console.error('Failed to load from API:', err);
+      const savedApplications = localStorage.getItem("applications");
+      if (savedApplications) setApplications(JSON.parse(savedApplications));
     }
 
     const savedJobs = localStorage.getItem("jobOpenings");
-    if (savedJobs) {
-      setJobs(JSON.parse(savedJobs));
-    }
-  }, []);
+    if (savedJobs) setJobs(JSON.parse(savedJobs));
+  })();
+}, []);
+  // useEffect(() => {
+  //   const savedApplications = localStorage.getItem("applications");
+  //   if (savedApplications) {
+  //     setApplications(JSON.parse(savedApplications));
+  //   }
+
+  //   const savedJobs = localStorage.getItem("jobOpenings");
+  //   if (savedJobs) {
+  //     setJobs(JSON.parse(savedJobs));
+  //   }
+  // }, []);
 
   const handleLogout = () => {
     localStorage.removeItem("userType");
@@ -77,21 +124,36 @@ export default function MyApplicationsPage() {
       alert("Job details not found. The job may have been deleted or modified.");
     }
   };
-
-  const handleDownloadApplication = (application: any) => {
-    if (application.resumeData && application.resumeData.data) {
-      const link = document.createElement('a');
-      link.href = application.resumeData.data;
-      link.download = application.resumeData.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } else if (application.resume) {
-      alert("Resume file needs to be re-uploaded with the new system. Original filename: " + application.resume);
-    } else {
+const handleDownloadApplication = (application: any) => {
+    if (!application.resume) {
       alert("No resume attached to this application");
+      return;
     }
+    
+    // If it's a full URL
+    if (application.resume.startsWith('http')) {
+      window.open(application.resume, '_blank');
+      return;
+    }
+    
+    // If it's just a filename, construct the backend URL
+    const resumeUrl = `http://localhost:3001/uploads/resumes/${application.resume}`;
+    window.open(resumeUrl, '_blank');
   };
+  // const handleDownloadApplication = (application: any) => {
+  //   if (application.resumeData && application.resumeData.data) {
+  //     const link = document.createElement('a');
+  //     link.href = application.resumeData.data;
+  //     link.download = application.resumeData.name;
+  //     document.body.appendChild(link);
+  //     link.click();
+  //     document.body.removeChild(link);
+  //   } else if (application.resume) {
+  //     alert("Resume file needs to be re-uploaded with the new system. Original filename: " + application.resume);
+  //   } else {
+  //     alert("No resume attached to this application");
+  //   }
+  // };
 
   const handleWithdrawApplication = (applicationId: number) => {
     if (confirm("Are you sure you want to withdraw this application? This action cannot be undone.")) {
@@ -237,7 +299,8 @@ export default function MyApplicationsPage() {
                       <div className="grid grid-cols-3 gap-4 mb-4">
                         <div>
                           <div className="text-xs text-gray-600">Location</div>
-                          <div className="text-sm font-medium">{application.location}</div>
+                          {/* <div className="text-sm font-medium">{application.location}</div> */}
+                          <div className="text-sm font-medium">{application.location || 'Remote'}</div>
                         </div>
                         <div>
                           <div className="text-xs text-gray-600">Salary Range</div>
