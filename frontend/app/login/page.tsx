@@ -14,22 +14,134 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const router = useRouter();
 
-  const handleLogin = (e: React.FormEvent) => {
+  // const handleLogin = (e: React.FormEvent) => {
+  //   e.preventDefault();
+  //   setError("");
+
+  //   // if (username === "admin" && password === "admin") {
+  //   //   localStorage.setItem("token", "admin-token-bypass");
+  //   //   router.push("/admin");
+  //   if (username === "admin" && password === "admin") {
+  // localStorage.setItem("token", "admin-token-bypass");
+  // localStorage.setItem("userType", "admin");
+  // router.push("/admin");
+  //   } else if (username === "user" && password === "user") {
+  //     localStorage.setItem("userType", "applicant");
+  //     router.push("/applicant");
+  //   } else {
+  //     setError("Invalid username or password");
+  //   }
+  // };
+//   const handleLogin = async (e: React.FormEvent) => {
+//   e.preventDefault();
+//   setError("");
+
+//   // Admin bypass
+//   if (username === "admin" && password === "admin") {
+//     localStorage.setItem("token", "admin-token-bypass");
+//     localStorage.setItem("userType", "admin");
+//     router.push("/admin");
+//     return;
+//   }
+
+//   // User bypass
+//   if (username === "user" && password === "user") {
+//     localStorage.setItem("userType", "applicant");
+//     router.push("/applicant");
+//     return;
+//   }
+
+//   // Real API login for registered users
+//   try {
+//     const response = await fetch("http://localhost:3001/api/auth/applicant/login", {
+//       method: "POST",
+//       headers: { "Content-Type": "application/json" },
+//       body: JSON.stringify({ email: username, password }),
+//     });
+
+//     const data = await response.json();
+
+//     if (!response.ok) {
+//       setError("Invalid username or password");
+//       return;
+//     }
+
+//     localStorage.setItem("token", data.token);
+//     localStorage.setItem("userType", "applicant");
+//     router.push("/applicant");
+
+//   } catch (err) {
+//     setError("Invalid username or password");
+//   }
+// };
+const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    // if (username === "admin" && password === "admin") {
-    //   localStorage.setItem("token", "admin-token-bypass");
-    //   router.push("/admin");
+    if (!username || !password) {
+      setError("Please enter your email and password");
+      return;
+    }
+
+    // Admin bypass
     if (username === "admin" && password === "admin") {
-  localStorage.setItem("token", "admin-token-bypass");
-  localStorage.setItem("userType", "admin");
-  router.push("/admin");
-    } else if (username === "user" && password === "user") {
+      localStorage.setItem("token", "admin-token-bypass");
+      localStorage.setItem("userType", "admin");
+      router.push("/admin");
+      return;
+    }
+
+    // User bypass
+    if (username === "user" && password === "user") {
       localStorage.setItem("userType", "applicant");
       router.push("/applicant");
-    } else {
-      setError("Invalid username or password");
+      return;
+    }
+
+    // Try admin login first (User table)
+    try {
+      const adminRes = await fetch("http://localhost:3001/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: username, password }),
+      });
+
+      if (adminRes.ok) {
+        const data = await adminRes.json();
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("userType", "admin");
+        localStorage.setItem("registeredName", data.user?.fullName || "");
+        localStorage.setItem("registeredEmail", data.user?.email || "");
+        router.push("/admin");
+        return;
+      }
+    } catch (err) {
+      // admin login failed, try applicant
+    }
+
+    // Try applicant login (CandidateAccount table)
+    try {
+      const appRes = await fetch("http://localhost:3001/api/auth/applicant/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: username, password }),
+      });
+
+      if (appRes.ok) {
+        const data = await appRes.json();
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("userType", "applicant");
+        localStorage.setItem("registeredName", data.user?.fullName || "");
+        localStorage.setItem("registeredEmail", data.user?.email || "");
+        localStorage.setItem("registeredPhone", "");
+        router.push("/applicant");
+        return;
+      }
+
+      setError("Invalid email or password");
+
+    } catch (err) {
+      setError("Something went wrong. Please try again.");
     }
   };
 
@@ -48,15 +160,21 @@ export default function LoginPage() {
         <CardContent className="pb-8 px-8">
           <form onSubmit={handleLogin} className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="username" className="text-gray-700 font-medium">Username</Label>
+              {/* <Label htmlFor="username" className="text-gray-700 font-medium">Username</Label> */}
+              {/* <Label htmlFor="username" className="text-gray-700 font-medium">Email</Label> */}
+              <Label htmlFor="username" className="text-gray-700 font-medium">Email / Username</Label>
               <div className="relative">
                 <User className="absolute left-3 top-3 h-5 w-5 text-gray-400" />
                 <Input
                   id="username"
                   type="text"
-                  placeholder="Enter username"
+                  // placeholder="Enter username"
+                  // type="email"
+                  // placeholder="Enter your email"
+                  placeholder="Enter email or username"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  // onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => { setUsername(e.target.value); setError(""); }}
                   className="pl-10 h-11 border-gray-300 focus:border-teal-500 focus:ring-teal-500"
                   required
                 />
@@ -72,7 +190,8 @@ export default function LoginPage() {
                   type="password"
                   placeholder="Enter password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  // onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => { setPassword(e.target.value); setError(""); }}
                   className="pl-10 h-11 border-gray-300 focus:border-teal-500 focus:ring-teal-500"
                   required
                 />
@@ -89,11 +208,23 @@ export default function LoginPage() {
               Sign In
             </Button>
 
-            <div className="text-center text-sm text-gray-500 mt-6 pt-6 border-t border-gray-200">
+            {/* <div className="text-center text-sm text-gray-500 mt-6 pt-6 border-t border-gray-200">
               <p className="font-medium text-gray-600 mb-2">Demo Credentials:</p>
               <p className="mt-1">Admin: <span className="font-medium text-gray-700">admin/admin</span></p>
               <p>Applicant: <span className="font-medium text-gray-700">user/user</span></p>
-            </div>
+            </div> */}
+            <div className="text-center text-sm text-gray-500 mt-6 pt-6 border-t border-gray-200">
+  <p>Don't have an account?{" "}
+    <a href="/register" className="text-teal-600 hover:text-teal-700 font-medium">
+      Register here
+    </a>
+  </p>
+  <p className="font-medium text-gray-600 mt-3 mb-2">Demo Credentials:</p>
+  <p className="mt-1">Admin: <span className="font-medium text-gray-700">admin/admin</span></p>
+  <p>Applicant: <span className="font-medium text-gray-700">user/user</span></p>
+  {/* <p className="mt-1">Admin: <span className="font-medium text-gray-700">admin / admin</span></p>
+<p className="text-xs text-gray-400 mt-1">(Use email + password for registered accounts)</p> */}
+</div>
           </form>
         </CardContent>
       </Card>

@@ -84,11 +84,58 @@ export default function ProfilePage() {
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [profilePictureFile, setProfilePictureFile] = useState<File | null>(null);
 
+  // useEffect(() => {
+  //   // Load profile from localStorage
+  //   const savedProfile = localStorage.getItem("userProfile");
+  //   if (savedProfile) {
+  //     setProfile(JSON.parse(savedProfile));
+  //   }
+  // }, []);
+  // useEffect(() => {
+  //   // Load profile from localStorage first
+  //   const savedProfile = localStorage.getItem("userProfile");
+  //   if (savedProfile) {
+  //     setProfile(JSON.parse(savedProfile));
+  //     return;
+  //   }
+    
+  //   // If no saved profile, auto-fill from registration data
+  //   const registeredName = localStorage.getItem("registeredName");
+  //   const registeredEmail = localStorage.getItem("registeredEmail");
+  //   const registeredPhone = localStorage.getItem("registeredPhone");
+    
+  //   if (registeredName || registeredEmail) {
+  //     setProfile(prev => ({
+  //       ...prev,
+  //       fullName: registeredName || "",
+  //       email: registeredEmail || "",
+  //       phone: registeredPhone || "",
+  //     }));
+  //   }
+  // }, []);
   useEffect(() => {
-    // Load profile from localStorage
-    const savedProfile = localStorage.getItem("userProfile");
+    const loggedInEmail = localStorage.getItem("registeredEmail");
+    
+    // Try to load profile specific to this email
+    const profileKey = loggedInEmail ? `userProfile_${loggedInEmail}` : "userProfile";
+    const savedProfile = localStorage.getItem(profileKey);
+    
     if (savedProfile) {
       setProfile(JSON.parse(savedProfile));
+      return;
+    }
+    
+    // No saved profile — auto-fill from registration data
+    const registeredName = localStorage.getItem("registeredName");
+    const registeredPhone = localStorage.getItem("registeredPhone");
+    
+    if (loggedInEmail) {
+      setProfile(prev => ({
+        ...prev,
+        fullName: registeredName || "",
+        email: loggedInEmail,
+        phone: registeredPhone || "",
+      }));
     }
   }, []);
 
@@ -194,7 +241,10 @@ export default function ProfilePage() {
     }
 
     // Save to localStorage
-    localStorage.setItem("userProfile", JSON.stringify(updatedProfile));
+    // localStorage.setItem("userProfile", JSON.stringify(updatedProfile));
+    const emailKey = updatedProfile.email || localStorage.getItem("registeredEmail") || "default";
+localStorage.setItem(`userProfile_${emailKey}`, JSON.stringify(updatedProfile));
+localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for backwards compat
     setProfile(updatedProfile);
     setResumeFile(null);
     setProfilePictureFile(null);
