@@ -50,6 +50,10 @@ function transformToLocalFormat(apiApp: Application): any {
     // submittedDate: apiApp.submittedAt,
     appliedDate: apiApp.submittedAt,
     aiAnalyzedDate: apiApp.updatedAt,
+    answers: apiApp.answers || [],
+answerScore: apiApp.llmAnalysis?.overallAnswerScore || null,
+answerSummary: apiApp.llmAnalysis?.answerSummary || null,
+answerScores: apiApp.llmAnalysis?.answerScores || null,
     resumeData: llmAnalysis?.resumeData || null, // Preserve for frontend
     ragDetections: llmAnalysis?.ragDetections || null,
     githubVerification: llmAnalysis?.githubVerification || null,
@@ -114,49 +118,7 @@ export const storageService = {
     }
   },
 
-  /**
-   * Save applications - Save to BOTH API and localStorage
-   */
-  // async saveApplications(applications: any[]): Promise<void> {
-  //   // Always save to localStorage immediately (fast)
-  //   localStorage.setItem('applications', JSON.stringify(applications));
-    
-  //   // Then sync to API in background (slower but permanent)
-  //   try {
-  //     console.log(`💾 Syncing ${applications.length} applications to PostgreSQL...`);
-      
-  //     // For each application, upsert to API
-  //     for (const app of applications) {
-  //       try {
-  //         if (!app.id || String(app.id).startsWith('temp-')) {
-  //           // New application - create
-  //           const apiData = transformToApiFormat(app);
-  //           await api.applications.create(apiData);
-  //         } else {
-  //           // Existing application - update
-  //           await api.applications.update(String(app.id), {
-  //             status: mapStatus(app.status),
-  //             llmAnalysis: {
-  //               analysis: app.aiAnalysis,
-  //               ragDetections: app.ragDetections,
-  //               githubVerification: app.githubVerification,
-  //             },
-  //             score: app.aiScore,
-  //             warningMessage: app.warningMessage,
-  //           });
-  //         }
-  //       } catch (err) {
-  //         console.error(`Failed to sync application ${app.id}:`, err);
-  //         // Continue with other applications
-  //       }
-  //     }
-      
-  //     console.log('✅ Successfully synced to PostgreSQL');
-  //   } catch (error) {
-  //     console.error('❌ Failed to sync to API:', error);
-  //     // Data is still in localStorage, so not critical
-  //   }
-  // },
+ 
   async saveApplications(applications: any[]): Promise<void> {
   localStorage.setItem('applications', JSON.stringify(applications));
 

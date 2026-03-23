@@ -108,6 +108,10 @@ export interface Application {
   applicant?: Applicant;
   job?: Job;
   interviews?: Interview[];
+  answers?: any[];
+answerScore?: number | null;
+answerSummary?: string | null;
+answerScores?: any[] | null;
 }
 
 export interface Job {

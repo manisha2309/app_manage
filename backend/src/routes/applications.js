@@ -1,3 +1,4 @@
+const { scoreAnswers } = require('../services/ai');
 const express = require('express');
 const prisma = require('../prisma/client');
 const { authenticate } = require('../middleware/auth');
@@ -46,9 +47,11 @@ router.get('/', authenticate, async (req, res) => {
           include: {
             department: true,
             skills: { include: { skill: true } },
+            questions: true,
           },
         },
         interviews: true,
+        answers: { include: { question: true, }, },
       },
       orderBy: { appliedAt: 'desc' },
     });
@@ -88,20 +91,33 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
 // GET /api/applications/:id
 router.get('/:id', authenticate, async (req, res) => {
   try {
-    const application = await prisma.application.findFirst({
-      where: { id: req.params.id, deletedAt: null },
+    // const application = await prisma.application.findFirst({
+    //   where: { id: req.params.id, deletedAt: null },
+    //   include: {
+    //     candidate: true,
+    //     job: {
+    //       include: {
+    //         department: true,
+    //         skills: { include: { skill: true } },
+    //       },
+    //     },
+    //     interviews: true,
+    //   },
+    // });
+const application = await prisma.application.findFirst({
+  where: { id: req.params.id },
+  include: {
+    job: {
       include: {
-        candidate: true,
-        job: {
-          include: {
-            department: true,
-            skills: { include: { skill: true } },
-          },
-        },
-        interviews: true,
-      },
-    });
+        questions: true,
+      }
+    },
+  },
+});
 
+console.log('📋 Application found:', application?.id);
+console.log('📋 Job found:', application?.job?.title);
+console.log('📋 Questions to score:', questionsAndAnswers.length);
     if (!application) return res.status(404).json({ message: 'Application not found' });
 
     res.json(formatApplication(application));
@@ -298,7 +314,125 @@ function formatApplication(app) {
       updatedAt: app.job.updatedAt,
     } : null,
     interviews: app.interviews || [],
+    answers: app.answers || [],
   };
 }
+// DELETE /api/applications/candidate/:candidateId (soft delete)
+router.delete('/candidate/:candidateId', authenticate, async (req, res) => {
+  try {
+    await prisma.candidate.update({
+      where: { id: req.params.candidateId },
+      data: { deletedAt: new Date() },
+    });
+    res.status(204).send();
+  } catch (err) {
+    console.error('Soft delete candidate error:', err);
+    res.status(500).json({ message: 'Failed to delete candidate' });
+  }
+});
+// POST /api/applications/:id/answers
+// router.post('/:id/answers', async (req, res) => {
+//   try {
+//     const { answers } = req.body;
+//     if (!answers || !Array.isArray(answers)) {
+//       return res.status(400).json({ message: 'answers array is required' });
+//     }
 
+//     // Delete existing answers for this application
+//     await prisma.applicationAnswer.deleteMany({
+//       where: { applicationId: req.params.id },
+//     });
+
+//     // Save new answers
+//     await prisma.applicationAnswer.createMany({
+//       data: answers.map((a) => ({
+//         applicationId: req.params.id,
+//         questionId: a.questionId,
+//         answerText: a.answerText || '',
+//       })),
+//     });
+
+//     res.status(201).json({ message: 'Answers saved successfully' });
+//   } catch (err) {
+//     console.error('Save answers error:', err);
+//     res.status(500).json({ message: 'Failed to save answers' });
+//   }
+// });
+// POST /api/applications/:id/answers
+router.post('/:id/answers', async (req, res) => {
+  try {
+    const { answers } = req.body;
+    if (!answers || !Array.isArray(answers)) {
+      return res.status(400).json({ message: 'answers array is required' });
+    }
+
+    // Delete existing answers
+    await prisma.applicationAnswer.deleteMany({
+      where: { applicationId: req.params.id },
+    });
+
+    // Save new answers
+    await prisma.applicationAnswer.createMany({
+      data: answers.map(a => ({
+        applicationId: req.params.id,
+        questionId: a.questionId,
+        answerText: a.answerText || '',
+      })),
+    });
+
+    // Get application with job details for scoring
+    const application = await prisma.application.findFirst({
+      where: { id: req.params.id },
+      include: {
+        job: true,
+      },
+    });
+
+    if (application) {
+      // Get questions for scoring
+      const questions = await prisma.jobQuestion.findMany({
+        where: { jobId: application.jobId },
+      });
+
+      // Build questions and answers array for AI
+      const questionsAndAnswers = answers.map(a => {
+        const question = questions.find(q => q.id === a.questionId);
+        return {
+          question: question?.question || '',
+          answer: a.answerText || '',
+        };
+      }).filter(qa => qa.question);
+
+      if (questionsAndAnswers.length > 0) {
+        // Score answers using AI
+        const aiResult = await scoreAnswers(
+          application.job?.title || '',
+          application.job?.fullDescription || '',
+          questionsAndAnswers
+        );
+
+        // Save score to application
+        await prisma.application.update({
+          where: { id: req.params.id },
+          data: {
+            score: Math.round(aiResult.overallScore * 10), // Store as 0-100
+            llmAnalysis: {
+              ...(application.llmAnalysis || {}),
+              answerScores: aiResult.scores,
+              answerSummary: aiResult.summary,
+              overallAnswerScore: aiResult.overallScore,
+            },
+          },
+        });
+
+        console.log(`✅ AI scored answers for application ${req.params.id}: ${aiResult.overallScore}/10`);
+      }
+    }
+
+    res.status(201).json({ message: 'Answers saved and scored successfully' });
+  } catch (err) {
+    console.error('Save answers error:', err);
+    res.status(500).json({ message: 'Failed to save answers' });
+  }
+});
 module.exports = router;

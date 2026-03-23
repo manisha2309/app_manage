@@ -226,6 +226,7 @@ export default function CandidatesPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isRAGInitialized, setIsRAGInitialized] = useState(false);
   const [ragInitProgress, setRagInitProgress] = useState({ current: 0, total: 0 });
+  const [userRole, setUserRole] = useState("ADMIN");
   const [interviewFormData, setInterviewFormData] = useState({
     date: "",
     time: "",
@@ -237,7 +238,8 @@ export default function CandidatesPage() {
     // Load applications with instant cache + background refresh
     async function loadData() {
       try {
-        // 1. INSTANT: Load from localStorage cache first (no network delay)
+        const role = localStorage.getItem("userRole") || "ADMIN";
+setUserRole(role);
         const cachedApps = localStorage.getItem('applications');
         if (cachedApps) {
           const cached = JSON.parse(cachedApps);
@@ -830,180 +832,162 @@ ${hasGitHubData ? `\n**GitHub Verification:**\n[Include repo authenticity, commi
 ⚠️ **Note**: Full resume review would provide deeper insights into projects, technical depth, and specific experience.`;
       }
 
-      // Call Ollama API (Company Instance)
-      const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
-      const ollamaModel = 'llama3.1:8b'; // Fast model for candidate analysis
-      
-      console.log('🤖 Sending to Ollama:');
-      console.log('- Endpoint:', ollamaEndpoint);
-      console.log('- Model:', ollamaModel);
-      console.log('- Prompt length:', prompt.length, 'characters');
-      console.log('- Resume text included:', hasResumeText);
-      const hasProjectsSectionForLog = /P\s*R\s*O\s*J\s*E\s*C\s*T\s*S/i.test(resumeText);
-      console.log('- Resume contains "PROJECTS" section:', hasProjectsSectionForLog);
-      if (hasProjectsSectionForLog) {
-        const projectsMatch = resumeText.match(/P\s*R\s*O\s*J\s*E\s*C\s*T\s*S/i);
-        if (projectsMatch && projectsMatch.index !== undefined) {
-          const projectsIndex = projectsMatch.index;
-          console.log('- Projects section preview:');
-          console.log(resumeText.substring(projectsIndex, projectsIndex + 500));
-        }
-      }
-      console.log('- First 1500 chars of prompt:');
-      console.log(prompt.substring(0, 1500));
-      console.log('═══════════════════════════════════════════════════════');
-      
-      const response = await fetch(`${ollamaEndpoint}/api/generate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: ollamaModel,
-          prompt: prompt,
-          stream: true,
-          options: {
-            temperature: 0.3,  // Lower temperature for more factual, less creative responses
-            top_p: 0.9,
-            top_k: 40,
-            repeat_penalty: 1.1,
-          }
-        }),
-      });
+const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
+let analysisText = '';
 
-      if (!response.ok) {
-        throw new Error('Failed to connect to Ollama');
-      }
+try {
+  const ollamaResponse = await fetch(`${ollamaEndpoint}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({
+      model: 'llama3.1:8b',
+      prompt: prompt,
+      stream: false,
+      options: { temperature: 0.3 }
+    }),
+  });
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
+  if (ollamaResponse.ok) {
+    const ollamaData = await ollamaResponse.json();
+    analysisText = ollamaData.response || '';
+    console.log('✅ Using Ollama for analysis');
+  } else {
+    throw new Error('Ollama not available');
+  }
+} catch (ollamaError) {
+  console.log('⚠️ Ollama unavailable, using Groq...');
+  const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${process.env.NEXT_PUBLIC_GROQ_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.3,
+      max_tokens: 2000,
+    }),
+  });
 
-      if (reader) {
-        let analysisText = "";
-        let scoreExtracted = false;
-        let sectionsExtracted = false;
-        let extractedSectionScores: any = null; // Store extracted scores outside state
-        
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+  if (!groqResponse.ok) throw new Error('Both Ollama and Groq failed');
+  const groqData = await groqResponse.json();
+  analysisText = groqData.choices?.[0]?.message?.content || '';
+  console.log('✅ Using Groq for analysis');
+}
 
-          const chunk = decoder.decode(value);
-          const lines = chunk.split('\n').filter(line => line.trim());
+setLlmAnalysis(analysisText);
 
-          for (const line of lines) {
-            try {
-              const json = JSON.parse(line);
-              if (json.response) {
-                analysisText += json.response;
-                setLlmAnalysis(analysisText);
-                
-                // POINTS-BASED SCORING (for jobs with custom criteria)
-                if (hasCustomCriteria && !scoreExtracted && analysisText.includes('TOTAL SCORE:')) {
-                  const totalScoreMatch = analysisText.match(/TOTAL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/i);
-                  if (totalScoreMatch) {
-                    const earnedPoints = parseFloat(totalScoreMatch[1]);
-                    const maxPoints = parseFloat(totalScoreMatch[2]);
-                    
-                    // Convert points to 0-10 scale for consistency with UI
-                    const normalizedScore = (earnedPoints / maxPoints) * 10;
-                    setCandidateScore(normalizedScore);
-                    
-                    console.log(`📊 Points-based score: ${earnedPoints}/${maxPoints} pts → ${normalizedScore.toFixed(1)}/10 normalized`);
-                    scoreExtracted = true;
-                    
-                    // Extract percentage if available
-                    const percentageMatch = analysisText.match(/PERCENTAGE:\s*(\d+(?:\.\d+)?)\s*%/i);
-                    if (percentageMatch) {
-                      console.log(`📈 Percentage: ${percentageMatch[1]}%`);
-                    }
-                  }
-                }
-                
-                // SECTION-WISE SCORING (for regular jobs)
-                if (!hasCustomCriteria && !sectionsExtracted && analysisText.includes('SECTION SCORES:')) {
-                  const workExp = analysisText.match(/Work Experience:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  const projects = analysisText.match(/Projects:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  const education = analysisText.match(/Education:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  const skills = analysisText.match(/Skills:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  const achievements = analysisText.match(/Achievements:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  const communication = analysisText.match(/Communication:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  
-                  if (workExp && projects && education && skills && achievements && communication) {
-                    const scores = {
-                      workExperience: parseFloat(workExp[1]),
-                      projects: parseFloat(projects[1]),
-                      education: parseFloat(education[1]),
-                      skills: parseFloat(skills[1]),
-                      achievements: parseFloat(achievements[1]),
-                      communication: parseFloat(communication[1]),
-                    };
-                    extractedSectionScores = scores; // Store for saving later
-                    setSectionScores(scores);
-                    
-                    // Calculate average score
-                    const avgScore = (scores.workExperience + scores.projects + scores.education + 
-                                     scores.skills + scores.achievements + scores.communication) / 6;
-                    setCandidateScore(avgScore);
-                    sectionsExtracted = true;
-                    
-                    console.log(`📊 Section-wise scores calculated, average: ${avgScore.toFixed(1)}/10`);
-                  }
-                }
-                
-                // Extract overall score as fallback (for both systems)
-                if (!scoreExtracted && analysisText.includes('OVERALL SCORE:')) {
-                  const scoreMatch = analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
-                  if (scoreMatch) {
-                    const score = parseFloat(scoreMatch[1]);
-                    if (!sectionsExtracted) {
-                      setCandidateScore(score);
-                    }
-                    scoreExtracted = true;
-                  }
-                }
-              }
-            } catch (e) {
-              // Skip invalid JSON
-            }
-          }
-        }
+let scoreExtracted = false;
+let sectionsExtracted = false;
+let extractedSectionScores: any = null;
+
+if (hasCustomCriteria) {
+  const totalScoreMatch = analysisText.match(/TOTAL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/i);
+  if (totalScoreMatch) {
+    const earnedPoints = parseFloat(totalScoreMatch[1]);
+    const maxPoints = parseFloat(totalScoreMatch[2]);
+    const normalizedScore = (earnedPoints / maxPoints) * 10;
+    setCandidateScore(normalizedScore);
+    scoreExtracted = true;
+  }
+}
+
+if (!hasCustomCriteria) {
+  const workExp = analysisText.match(/Work Experience:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  const projects = analysisText.match(/Projects:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  const education = analysisText.match(/Education:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  const skills = analysisText.match(/Skills:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  const achievements = analysisText.match(/Achievements:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  const communication = analysisText.match(/Communication:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+
+  if (workExp && projects && education && skills && achievements && communication) {
+    const scores = {
+      workExperience: parseFloat(workExp[1]),
+      projects: parseFloat(projects[1]),
+      education: parseFloat(education[1]),
+      skills: parseFloat(skills[1]),
+      achievements: parseFloat(achievements[1]),
+      communication: parseFloat(communication[1]),
+    };
+    extractedSectionScores = scores;
+    setSectionScores(scores);
+    const avgScore = (scores.workExperience + scores.projects + scores.education +
+                     scores.skills + scores.achievements + scores.communication) / 6;
+    setCandidateScore(avgScore);
+    sectionsExtracted = true;
+  }
+}
+
+if (!scoreExtracted && !sectionsExtracted) {
+  const overallMatch = analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i);
+  if (overallMatch) setCandidateScore(parseFloat(overallMatch[1]));
+}
+
+let totalPointsEarned = null;
+if (hasCustomCriteria) {
+  const totalScoreMatch = analysisText.match(/TOTAL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/i);
+  if (totalScoreMatch) {
+    totalPointsEarned = {
+      earned: parseFloat(totalScoreMatch[1]),
+      max: parseFloat(totalScoreMatch[2])
+    };
+  }
+}
+
+const updatedCandidates = candidates.map(c => {
+  if (c.id === candidate.id) {
+    return {
+      ...c,
+      aiAnalysis: analysisText,
+      aiScore: candidateScore,
+      sectionScores: extractedSectionScores,
+      scoringType: hasCustomCriteria ? 'points' : 'sections',
+      totalPointsEarned: totalPointsEarned,
+      totalPossiblePoints: hasCustomCriteria ? totalPossiblePoints : null,
+      aiAnalyzedDate: new Date().toISOString()
+    };
+  }
+  return c;
+});
+setCandidates(updatedCandidates);
+await storageService.saveApplications(updatedCandidates);
         
-        // Save analysis to candidate object with section scores and scoring metadata
-        const finalScore = candidateScore || (analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i)?.[1] ? 
-                          parseFloat(analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i)![1]) : null);
+      //   const finalScore = candidateScore || (analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i)?.[1] ? 
+      //                     parseFloat(analysisText.match(/OVERALL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*10/i)![1]) : null);
         
-        // Extract total points if points-based scoring was used
-        let totalPointsEarned = null;
-        if (hasCustomCriteria) {
-          const totalScoreMatch = analysisText.match(/TOTAL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/i);
-          if (totalScoreMatch) {
-            totalPointsEarned = {
-              earned: parseFloat(totalScoreMatch[1]),
-              max: parseFloat(totalScoreMatch[2])
-            };
-          }
-        }
+      //   // Extract total points if points-based scoring was used
+      //   let totalPointsEarned = null;
+      //   if (hasCustomCriteria) {
+      //     const totalScoreMatch = analysisText.match(/TOTAL SCORE:\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+)/i);
+      //     if (totalScoreMatch) {
+      //       totalPointsEarned = {
+      //         earned: parseFloat(totalScoreMatch[1]),
+      //         max: parseFloat(totalScoreMatch[2])
+      //       };
+      //     }
+      //   }
         
-        const updatedCandidates = candidates.map(c => {
-          if (c.id === candidate.id) {
-            return {
-              ...c,
-              aiAnalysis: analysisText,
-              aiScore: finalScore,
-              sectionScores: extractedSectionScores, // Use extracted value, not state
-              scoringType: hasCustomCriteria ? 'points' : 'sections',
-              totalPointsEarned: totalPointsEarned,
-              totalPossiblePoints: hasCustomCriteria ? totalPossiblePoints : null,
-              aiAnalyzedDate: new Date().toISOString()
-            };
-          }
-          return c;
-        });
+      //   const updatedCandidates = candidates.map(c => {
+      //     if (c.id === candidate.id) {
+      //       return {
+      //         ...c,
+      //         aiAnalysis: analysisText,
+      //         aiScore: finalScore,
+      //         sectionScores: extractedSectionScores, // Use extracted value, not state
+      //         scoringType: hasCustomCriteria ? 'points' : 'sections',
+      //         totalPointsEarned: totalPointsEarned,
+      //         totalPossiblePoints: hasCustomCriteria ? totalPossiblePoints : null,
+      //         aiAnalyzedDate: new Date().toISOString()
+      //       };
+      //     }
+      //     return c;
+      //   });
         
-        setCandidates(updatedCandidates);
-        await storageService.saveApplications(updatedCandidates);
-      }
+      //   setCandidates(updatedCandidates);
+      //   await storageService.saveApplications(updatedCandidates);
+      // }
     } catch (error) {
       console.error('LLM Analysis Error:', error);
       const ollamaEndpoint = process.env.NEXT_PUBLIC_OLLAMA_ENDPOINT || 'http://10.10.10.7:12434';
@@ -1019,17 +1003,6 @@ const handleScheduleInterview = async () => {
       return;
     }
 
-//     try {
-//       // Save to backend API
-//       const scheduledAt = new Date(`${interviewFormData.date}T${interviewFormData.time}`).toISOString();
-//   await api.interviews.create({
-//   applicationId: selectedCandidate.id,
-//   scheduledAt,
-//   meetingLink: interviewFormData.location || 'Virtual',
-//   interviewerId: selectedCandidate.id,
-//   status: 'SCHEDULED',
-//   suggestedQuestions: { interviewer: interviewFormData.interviewer },
-// });
 try {
       // Fetch real application ID from backend using candidate email
       const allApps = await api.applications.getAll();
@@ -1069,78 +1042,48 @@ try {
       alert("Failed to schedule interview. Please try again.");
     }
   };
-  // const handleScheduleInterview = async () => {
-  //   if (!interviewFormData.date || !interviewFormData.time || !interviewFormData.interviewer) {
-  //     alert("Please fill in all required fields");
-  //     return;
-  //   }
-
-  //   const newInterview = {
-  //     id: Date.now(),
-  //     candidateName: selectedCandidate.applicantName,
-  //     position: selectedCandidate.jobTitle,
-  //     interviewType: "Technical Round",
-  //     date: interviewFormData.date,
-  //     time: interviewFormData.time,
-  //     duration: "60",
-  //     interviewer: interviewFormData.interviewer,
-  //     location: interviewFormData.location || "Virtual",
-  //     status: "Scheduled",
-  //   };
-
-  //   const savedInterviews = JSON.parse(localStorage.getItem("interviews") || "[]");
-  //   localStorage.setItem("interviews", JSON.stringify([...savedInterviews, newInterview]));
-
-  //   // Update candidate status
-  //   const updatedCandidates = candidates.map(c => 
-  //     c.id === selectedCandidate.id ? { ...c, status: "Interview Scheduled" } : c
-  //   );
-  //   setCandidates(updatedCandidates);
-  //   await storageService.saveApplications(updatedCandidates);
-
-  //   setIsScheduleDialogOpen(false);
-  //   setIsProfileDialogOpen(false);
-  //   setInterviewFormData({ date: "", time: "", interviewer: "", location: "" });
-  //   alert("Interview scheduled successfully!");
-  // };
-
-  // const handleDeleteCandidate = async (candidateId: number) => {
-  //   if (confirm("Are you sure you want to delete this candidate?")) {
-  //     const updatedCandidates = candidates.filter(c => c.id !== candidateId);
-  //     setCandidates(updatedCandidates);
-  //     await storageService.saveApplications(updatedCandidates);
-  //   }
-  // };
-  const handleDeleteCandidate = async (candidateId: any) => {
+const handleDeleteCandidate = async (candidateId: any) => {
     if (confirm("Are you sure you want to delete this candidate?")) {
       try {
-        await api.applications.delete(candidateId);
-        const updatedCandidates = candidates.filter(c => c.id !== candidateId);
-        setCandidates(updatedCandidates);
-        await storageService.saveApplications(updatedCandidates);
+        const token = localStorage.getItem("token");
+        const candidate = candidates.find(c => c.id === candidateId);
+        
+        if (candidate?.email) {
+          // First delete all their applications
+          const res = await fetch(`http://localhost:3001/api/applications`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const allApps = await res.json();
+          const candidateApps = allApps.filter((a: any) => 
+            a.applicant?.email === candidate.email
+          );
+
+          // Delete each application
+          for (const app of candidateApps) {
+            await fetch(`http://localhost:3001/api/applications/${app.id}`, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${token}` },
+            });
+          }
+
+          // Soft delete the candidate
+          await fetch(`http://localhost:3001/api/applications/candidate/${candidateApps[0]?.applicantId}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          
+          console.log('✅ Candidate and applications deleted');
+        }
       } catch (err) {
-        console.error('Failed to delete candidate:', err);
-        alert("Failed to delete candidate. Please try again.");
+        console.error('Failed to delete:', err);
       }
+
+      const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+      setCandidates(updatedCandidates);
+      await storageService.saveApplications(updatedCandidates);
     }
   };
 
-  // const handleDownloadResume = (candidate: any) => {
-  //   if (candidate.resumeData && candidate.resumeData.data) {
-  //     // Download from stored base64 data
-  //     const link = document.createElement('a');
-  //     link.href = candidate.resumeData.data;
-  //     link.download = candidate.resumeData.name;
-  //     document.body.appendChild(link);
-  //     link.click();
-  //     document.body.removeChild(link);
-  //   } else if (candidate.resume) {
-  //     // Fallback: alert that file needs to be re-uploaded
-  //     alert("Resume file needs to be re-uploaded with the new system. Original filename: " + candidate.resume);
-  //   } else {
-  //     alert("Resume not available for download");
-  //   }
-  // };
 const handleDownloadResume = (candidate: any) => {
   if (candidate.resumeData && candidate.resumeData.data) {
     const link = document.createElement('a');
@@ -1314,7 +1257,8 @@ window.open(resumeUrl, '_blank');
                                 </div>
                               )}
                             </div>
-                            <p className="text-blue-600 font-medium">{candidate.jobTitle}</p>
+                            {/* <p className="text-blue-600 font-medium">{candidate.jobTitle}</p> */}
+                            <p className="text-blue-600 font-medium">{candidate.jobTitle || "Job no longer available"}</p>
                           </div>
                           <select
                             value={candidate.status}
@@ -1380,9 +1324,11 @@ window.open(resumeUrl, '_blank');
                               <Eye className="h-4 w-4 mr-2" />
                               View Profile
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => handleDeleteCandidate(candidate.id)}>
-                              <Trash2 className="h-4 w-4 text-red-500" />
-                            </Button>
+                            {userRole === "ADMIN" && (
+  <Button size="sm" variant="ghost" onClick={() => handleDeleteCandidate(candidate.id)}>
+    <Trash2 className="h-4 w-4 text-red-500" />
+  </Button>
+)}
                           </div>
                         </div>
                       </div>
@@ -1537,6 +1483,61 @@ window.open(resumeUrl, '_blank');
                   </div>
                 </div>
               )}
+              {/* Application Answers & AI Score */}
+{selectedCandidate.answers && selectedCandidate.answers.length > 0 && (
+  <div>
+    <h3 className="text-lg font-semibold text-gray-900 mb-3 flex items-center gap-2">
+      <FileText className="h-5 w-5 text-teal-600" />
+      Screening Questions & Answers
+    </h3>
+    
+    {/* AI Score Badge */}
+    {selectedCandidate.answerScore && (
+      <div className={`mb-4 inline-flex items-center gap-2 px-4 py-2 rounded-full font-semibold border-2 ${
+        selectedCandidate.answerScore >= 8 ? 'bg-green-50 text-green-700 border-green-300' :
+        selectedCandidate.answerScore >= 6 ? 'bg-yellow-50 text-yellow-700 border-yellow-300' :
+        'bg-red-50 text-red-700 border-red-300'
+      }`}>
+        <span>AI Answer Score:</span>
+        <span className="text-xl font-bold">{selectedCandidate.answerScore.toFixed(1)}</span>
+        <span className="text-sm opacity-75">/ 10</span>
+      </div>
+    )}
+
+    {/* Answer Summary */}
+    {selectedCandidate.answerSummary && (
+      <div className="mb-4 bg-blue-50 border border-blue-200 rounded-lg p-3">
+        <p className="text-sm text-blue-800">{selectedCandidate.answerSummary}</p>
+      </div>
+    )}
+
+    {/* Individual Q&A */}
+    <div className="space-y-3">
+      {selectedCandidate.answers.map((ans: any, idx: number) => (
+        <div key={idx} className="bg-gray-50 rounded-lg p-4">
+          <p className="text-sm font-semibold text-gray-900 mb-2">
+            Q{idx + 1}: {ans.question?.question || 'Question'}
+          </p>
+          <p className="text-sm text-gray-700 bg-white rounded p-2 border">
+            {ans.answerText || 'No answer provided'}
+          </p>
+          {selectedCandidate.answerScores?.[idx] && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className={`text-xs font-medium px-2 py-1 rounded-full ${
+                selectedCandidate.answerScores[idx].score >= 8 ? 'bg-green-100 text-green-700' :
+                selectedCandidate.answerScores[idx].score >= 6 ? 'bg-yellow-100 text-yellow-700' :
+                'bg-red-100 text-red-700'
+              }`}>
+                Score: {selectedCandidate.answerScores[idx].score}/10
+              </span>
+              <span className="text-xs text-gray-500">{selectedCandidate.answerScores[idx].feedback}</span>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  </div>
+)}
 
               {/* Resume */}
               {selectedCandidate.resume && (

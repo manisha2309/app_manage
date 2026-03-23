@@ -17,6 +17,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { RecruitmentCriteriaEditor, defaultCriteria, RecruitmentCriteria } from "@/components/RecruitmentCriteria";
 
+
+
 export default function JobOpeningsPage() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
@@ -48,7 +50,8 @@ export default function JobOpeningsPage() {
     postalCode: "",
     jobDescription: "",
   });
-
+const [deleteJobId, setDeleteJobId] = useState<string | null>(null);
+const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   // // Load jobs from localStorage on mount
   // useEffect(() => {
@@ -118,54 +121,7 @@ export default function JobOpeningsPage() {
   }, []);
 
   
-  // const handleCreateJob = () => {
-  //   if (!formData.postingTitle || !formData.departmentName) {
-  //     alert("Please fill in required fields (Posting Title and Department Name)");
-  //     return;
-  //   }
-
-  //   const newJob = {
-  //     id: Date.now(),
-  //     ...formData,
-  //     location: formData.remoteJob ? "Remote" : `${formData.city}, ${formData.province}`,
-  //     applicants: 0,
-  //     status: formData.jobOpeningStatus,
-  //     originalStatus: formData.jobOpeningStatus,
-  //     isActive: true,
-  //     scoringCriteria: recruitmentCriteria, // Save recruitment criteria
-  //   };
-
-  //   const updatedJobs = [...jobs, newJob];
-  //   setJobs(updatedJobs);
-  //   localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
-  //   setIsCreateDialogOpen(false);
-    
-  //   // Reset form
-  //   setFormData({
-  //     postingTitle: "",
-  //     title: "Developer",
-  //     assignedRecruiter: "",
-  //     targetDate: "",
-  //     jobOpeningStatus: "In-progress",
-  //     industry: "Computer",
-  //     salary: "None",
-  //     departmentName: "",
-  //     hiringManager: "None",
-  //     numPositions: "1",
-  //     dateOpened: new Date().toISOString().split("T")[0],
-  //     jobType: "Full time",
-  //     workExperience: "None",
-  //     requiredSkills: "",
-  //     remoteJob: false,
-  //     city: "",
-  //     province: "",
-  //     country: "-None-",
-  //     postalCode: "",
-  //     jobDescription: "",
-  //   });
-  //   // Reset recruitment criteria
-  //   setRecruitmentCriteria(defaultCriteria);
-  // };
+  
 const handleCreateJob = async () => {
     if (!formData.postingTitle || !formData.departmentName) {
       alert("Please fill in required fields (Posting Title and Department Name)");
@@ -236,6 +192,22 @@ const handleCreateJob = async () => {
         postalCode: "",
         jobDescription: "",
       });
+      // Save questions if any
+if ((formData as any).questions?.length > 0) {
+  try {
+    const token = localStorage.getItem("token");
+    await fetch(`http://localhost:3001/api/jobs/${created.id}/questions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ questions: (formData as any).questions }),
+    });
+  } catch (err) {
+    console.error('Failed to save questions:', err);
+  }
+}
       setRecruitmentCriteria(defaultCriteria);
 
     } catch (err) {
@@ -243,30 +215,80 @@ const handleCreateJob = async () => {
       alert('Failed to save job. Please try again.');
     }
   };
-  const handleDeleteJob = (id: number) => {
-    if (confirm("Are you sure you want to delete this job opening?")) {
-      const updatedJobs = jobs.filter(job => job.id !== id);
-      setJobs(updatedJobs);
-      localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+  //
+const handleDeleteClick = (id: any) => {
+    setDeleteJobId(id);
+    setIsDeleteDialogOpen(true);
+  };
+
+const handleDeleteJob = async () => {
+    if (!deleteJobId) return;
+    setIsDeleteDialogOpen(false);
+    
+    try {
+      const token = localStorage.getItem("token");
+      
+      const appsRes = await fetch(`http://localhost:3001/api/applications/job/${deleteJobId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (appsRes.ok) {
+        const apps = await appsRes.json();
+        for (const app of apps) {
+          await fetch(`http://localhost:3001/api/applications/${app.id}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        }
+      }
+
+      await api.jobs.delete(deleteJobId);
+      setJobs(prev => prev.filter(job => job.id !== deleteJobId));
+
+      const cachedApps = localStorage.getItem('applications');
+      if (cachedApps) {
+        const apps = JSON.parse(cachedApps);
+        localStorage.setItem('applications', JSON.stringify(
+          apps.filter((a: any) => a.jobId !== deleteJobId)
+        ));
+      }
+      setDeleteJobId(null);
+    } catch (err) {
+      console.error('Failed to delete job:', err);
+      alert('Failed to delete job. Please try again.');
     }
   };
-
-  const handleTogglePauseJob = (id: number) => {
-    const updatedJobs = jobs.map(job => {
-      if (job.id === id) {
-        const newIsActive = !job.isActive;
-        return { 
-          ...job, 
-          isActive: newIsActive,
-          status: newIsActive ? job.originalStatus || 'In-progress' : 'Paused'
-        };
+  // const handleTogglePauseJob = (id: number) => {
+  //   const updatedJobs = jobs.map(job => {
+  //     if (job.id === id) {
+  //       const newIsActive = !job.isActive;
+  //       return { 
+  //         ...job, 
+  //         isActive: newIsActive,
+  //         status: newIsActive ? job.originalStatus || 'In-progress' : 'Paused'
+  //       };
+  //     }
+  //     return job;
+  //   });
+  //   setJobs(updatedJobs);
+  //   localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
+  // };
+  const handleTogglePauseJob = async (id: any) => {
+    const job = jobs.find(j => j.id === id);
+    if (!job) return;
+    const newIsActive = !job.isActive;
+    try {
+      await api.jobs.update(id, { isActive: newIsActive });
+    } catch (err) {
+      console.error('Failed to update job status:', err);
+    }
+    const updatedJobs = jobs.map(j => {
+      if (j.id === id) {
+        return { ...j, isActive: newIsActive, status: newIsActive ? j.originalStatus || 'In-progress' : 'Paused' };
       }
-      return job;
+      return j;
     });
     setJobs(updatedJobs);
-    localStorage.setItem("jobOpenings", JSON.stringify(updatedJobs));
   };
-
   const handleViewJob = (job: any) => {
     setSelectedJob(job);
     setIsViewDialogOpen(true);
@@ -577,6 +599,84 @@ const handleCreateJob = async () => {
                         placeholder="Enter job description, responsibilities, and requirements..."
                       />
                       <div className="text-xs text-gray-500 mt-1">32,000 characters</div>
+                      {/* Job Questions Section */}
+<div className="mt-6">
+  <h3 className="font-semibold text-lg mb-4 text-gray-900">Application Questions</h3>
+  <p className="text-sm text-gray-500 mb-4">Add questions candidates must answer when applying to this job.</p>
+  
+  {(formData as any).questions?.map((q: any, index: number) => (
+    <div key={index} className="border rounded-lg p-4 mb-3 bg-gray-50">
+      <div className="flex justify-between items-start gap-3">
+        <div className="flex-1 space-y-2">
+          <Input
+            value={q.question}
+            onChange={(e) => {
+              const updated = [...((formData as any).questions || [])];
+              updated[index] = { ...updated[index], question: e.target.value };
+              setFormData({ ...formData, questions: updated } as any);
+            }}
+            placeholder="Enter your question..."
+            className="bg-white"
+          />
+          <div className="flex items-center gap-4">
+            <select
+              value={q.questionType}
+              onChange={(e) => {
+                const updated = [...((formData as any).questions || [])];
+                updated[index] = { ...updated[index], questionType: e.target.value };
+                setFormData({ ...formData, questions: updated } as any);
+              }}
+              className="h-9 px-3 border rounded-md bg-white text-sm text-gray-900"
+            >
+              <option value="TEXT">Text Answer</option>
+              <option value="YES_NO">Yes / No</option>
+              <option value="MULTIPLE_CHOICE">Multiple Choice</option>
+            </select>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={q.isRequired}
+                onChange={(e) => {
+                  const updated = [...((formData as any).questions || [])];
+                  updated[index] = { ...updated[index], isRequired: e.target.checked };
+                  setFormData({ ...formData, questions: updated } as any);
+                }}
+              />
+              Required
+            </label>
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            const updated = ((formData as any).questions || []).filter((_: any, i: number) => i !== index);
+            setFormData({ ...formData, questions: updated } as any);
+          }}
+          className="text-red-500 hover:text-red-700"
+        >
+          Remove
+        </Button>
+      </div>
+    </div>
+  ))}
+  
+  <Button
+    type="button"
+    variant="outline"
+    onClick={() => {
+      const current = (formData as any).questions || [];
+      setFormData({
+        ...formData,
+        questions: [...current, { question: '', questionType: 'TEXT', isRequired: false }]
+      } as any);
+    }}
+    className="w-full border-dashed"
+  >
+    + Add Question
+  </Button>
+</div>
                     </div>
                   </div>
 
@@ -724,9 +824,15 @@ const handleCreateJob = async () => {
                               <Button variant="ghost" size="sm" onClick={() => handleEditJob(job)}>
                                 <Edit className="h-4 w-4" />
                               </Button>
-                              <Button variant="ghost" size="sm" onClick={() => handleDeleteJob(job.id)}>
+                              <Button variant="ghost" size="sm" onClick={() => handleDeleteClick(job.id)}>
+  <Trash2 className="h-4 w-4 text-red-500" />
+</Button>
+                              {/* <Button variant="ghost" size="sm" onClick={() => handleDeleteJob(job.id)}>
                                 <Trash2 className="h-4 w-4 text-red-500" />
-                              </Button>
+                              </Button> */}
+                              {/* <Button variant="ghost" size="sm" onClick={() => { console.log('DELETE CLICKED', job.id); handleDeleteJob(job.id); }}>
+  <Trash2 className="h-4 w-4 text-red-500" />
+</Button> */}
                             </div>
                           </td>
                         </tr>
@@ -1158,6 +1264,26 @@ const handleCreateJob = async () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+<Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+  <DialogContent className="max-w-sm bg-white">
+    <DialogHeader>
+      <DialogTitle className="text-gray-900">Delete Job Opening</DialogTitle>
+    </DialogHeader>
+    <div className="py-4">
+      <p className="text-gray-600 text-sm">Are you sure you want to delete this job? All applications for this job will also be removed.</p>
+    </div>
+    <div className="flex justify-end gap-3">
+      <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+        Cancel
+      </Button>
+      <Button onClick={handleDeleteJob} className="bg-red-600 hover:bg-red-700 text-white">
+        Delete Job
+      </Button>
+    </div>
+  </DialogContent>
+</Dialog>
     </>
   );
 }

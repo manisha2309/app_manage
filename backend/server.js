@@ -22,6 +22,7 @@ app.use('/api/jobs',         require('./src/routes/jobs'));
 app.use('/api/applications', require('./src/routes/applications'));
 app.use('/api/interviews',   require('./src/routes/interviews'));
 app.use('/api/upload',       require('./src/routes/upload'));
+app.use('/api/departments',  require('./src/routes/departments'));
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {

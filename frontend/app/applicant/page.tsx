@@ -1,4 +1,3 @@
-
 "use client";
 import api from "@/lib/api";
 import { useEffect, useState } from "react";
@@ -58,6 +57,8 @@ export default function ApplicantPage() {
     canProceed: boolean;
   } | null>(null);
   const [pendingApplicationData, setPendingApplicationData] = useState<any>(null);
+  const [jobQuestions, setJobQuestions] = useState<any[]>([]);
+const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({});
   const [applicationForm, setApplicationForm] = useState({
     fullName: "",
     email: "",
@@ -114,49 +115,7 @@ useEffect(() => {
     }
   })();
 }, [router]);
-  // useEffect(() => {
-  //   const userType = localStorage.getItem("userType");
-  //   if (userType !== "applicant") {
-  //     router.push("/login");
-  //   }
 
-  //   // ✅ STORAGE CLEANUP FULLY DISABLED
-  //   // Using Docker + PostgreSQL for unlimited storage
-  //   // Data is automatically synced to database via hybrid storage service
-  //   try {
-  //     const existingApps = localStorage.getItem("applications");
-  //     if (existingApps) {
-  //       const apps = JSON.parse(existingApps);
-  //       const totalSize = new Blob([existingApps]).size;
-        
-  //       console.log('📊 Storage Status (Read-Only):');
-  //       console.log('- Total applications:', apps.length);
-  //       console.log('- Storage size:', Math.round(totalSize / 1024), 'KB');
-  //       console.log('- PostgreSQL: Active (unlimited storage)');
-  //       console.log('- Automatic cleanup: DISABLED');
-        
-  //       // Update storage info display only
-  //       setStorageInfo({ apps: apps.length, sizeKB: Math.round(totalSize / 1024) });
-        
-  //       // ⚠️ NO AUTOMATIC CLEANUP - Data is precious!
-  //       // ALL CLEANUP CODE REMOVED TO PREVENT DATA LOSS
-  //       // localStorage is just a cache - PostgreSQL has the real data
-  //     }
-  //   } catch (error) {
-  //     console.error('⚠️ Error reading storage info:', error);
-  //     // DO NOT delete data on errors - just log it
-  //     console.log('📝 Storage info unavailable, but data is safe in PostgreSQL');
-  //   }
-
-  //   // Load jobs from localStorage - only show active jobs to applicants
-  //   const savedJobs = localStorage.getItem("jobOpenings");
-  //   if (savedJobs) {
-  //     const allJobs = JSON.parse(savedJobs);
-  //     // Filter out paused jobs (isActive === false)
-  //     const activeJobs = allJobs.filter((job: any) => job.isActive !== false);
-  //     setJobs(activeJobs);
-  //   }
-  // }, [router]);
 
   const handleLogout = () => {
     localStorage.removeItem("userType");
@@ -228,37 +187,79 @@ Respond in EXACT format:
 QUALITY: [RED/YELLOW/GREEN]
 REASON: [One positive sentence about what they have OR clear critical flaw for RED]`;
 
-      const response = await fetch(`${ollamaEndpoint}/api/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: ollamaModel,
-          prompt: prompt,
-          stream: true,
-          options: { temperature: 0.7, top_p: 0.9 }
-        }),
-      });
+let analysisText = '';
 
-      if (!response.ok) throw new Error('AI service unavailable');
+try {
+  // Try Ollama first
+  const ollamaResponse = await fetch(`${ollamaEndpoint}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(5000),
+    body: JSON.stringify({
+      model: ollamaModel,
+      prompt: prompt,
+      stream: false,
+      options: { temperature: 0.7 }
+    }),
+  });
 
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let analysisText = '';
+  if (ollamaResponse.ok) {
+    const ollamaData = await ollamaResponse.json();
+    analysisText = ollamaData.response || '';
+  } else {
+    throw new Error('Ollama unavailable');
+  }
+} catch {
+  // Fallback to Groq
+  const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${process.env.NEXT_PUBLIC_GROQ_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: 300,
+    }),
+  });
 
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value);
-          const lines = chunk.split('\n').filter(line => line.trim());
-          for (const line of lines) {
-            try {
-              const json = JSON.parse(line);
-              if (json.response) analysisText += json.response;
-            } catch (e) { }
-          }
-        }
-      }
+  if (!groqResponse.ok) throw new Error('AI service unavailable');
+  const groqData = await groqResponse.json();
+  analysisText = groqData.choices?.[0]?.message?.content || '';
+}    
+// const response = await fetch(`${ollamaEndpoint}/api/generate`, {
+      //   method: 'POST',
+      //   headers: { 'Content-Type': 'application/json' },
+      //   body: JSON.stringify({
+      //     model: ollamaModel,
+      //     prompt: prompt,
+      //     stream: true,
+      //     options: { temperature: 0.7, top_p: 0.9 }
+      //   }),
+      // });
+
+      // if (!response.ok) throw new Error('AI service unavailable');
+
+      // const reader = response.body?.getReader();
+      // const decoder = new TextDecoder();
+      // let analysisText = '';
+
+      // if (reader) {
+      //   while (true) {
+      //     const { done, value } = await reader.read();
+      //     if (done) break;
+      //     const chunk = decoder.decode(value);
+      //     const lines = chunk.split('\n').filter(line => line.trim());
+      //     for (const line of lines) {
+      //       try {
+      //         const json = JSON.parse(line);
+      //         if (json.response) analysisText += json.response;
+      //       } catch (e) { }
+      //     }
+      //   }
+      // }
 
       // Parse result
       const qualityMatch = analysisText.match(/QUALITY:\s*(RED|YELLOW|GREEN)/i);
@@ -311,7 +312,7 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
     setShowStorageWarning(false);
   };
 
-  const handleApplyClick = (job: any) => {
+  const handleApplyClick = async(job: any) => {
     setSelectedJob(job);
     
     // Pre-fill form with profile data if available
@@ -334,6 +335,17 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
         currentLocation: profile.location || "",
       });
     }
+    // Load questions for this job
+try {
+  const res = await fetch(`http://localhost:3001/api/jobs/${job.id}/questions`);
+  if (res.ok) {
+    const questions = await res.json();
+    setJobQuestions(questions);
+    setQuestionAnswers({});
+  }
+} catch (err) {
+  setJobQuestions([]);
+}
     setIsApplyDialogOpen(true);
   };
 
@@ -350,6 +362,34 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
       await storageService.saveApplications(updatedApplications);
       
       console.log('✅ Application saved successfully to PostgreSQL');
+      // Save question answers if any
+if (jobQuestions.length > 0 && Object.keys(questionAnswers).length > 0) {
+  try {
+    const answers = jobQuestions
+      .filter(q => questionAnswers[q.id])
+      .map(q => ({
+        questionId: q.id,
+        answerText: questionAnswers[q.id],
+      }));
+
+    if (answers.length > 0) {
+      // Get the application ID from the saved application
+      const allApps = await storageService.loadApplications();
+      const savedApp = allApps[allApps.length - 1];
+      
+      if (savedApp?.id) {
+        await fetch(`http://localhost:3001/api/applications/${savedApp.id}/answers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ answers }),
+        });
+        console.log('✅ Answers saved successfully');
+      }
+    }
+  } catch (err) {
+    console.error('Failed to save answers:', err);
+  }
+}
     } catch (error) {
       console.error('❌ Error saving application:', error);
       alert('❌ Failed to save application. Please try again or contact support.');
@@ -415,40 +455,7 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
     let resumeData = null;
     let resumeText = '';
 
-    // Convert resume file to base64 for localStorage storage
-    // if (applicationForm.resumeFile) {
-    //   try {
-    //     const base64Resume = await new Promise<string>((resolve, reject) => {
-    //       const reader = new FileReader();
-    //       reader.onload = () => resolve(reader.result as string);
-    //       reader.onerror = reject;
-    //       reader.readAsDataURL(applicationForm.resumeFile as File);
-    //     });
 
-    //     // Extract text from PDF
-    //     let extractedText = '';
-    //     if (applicationForm.resumeFile.type === 'application/pdf') {
-    //       extractedText = await extractTextFromPDF(applicationForm.resumeFile);
-    //     }
-
-    //     resumeData = {
-    //       name: applicationForm.resumeFile.name,
-    //       type: applicationForm.resumeFile.type,
-    //       size: applicationForm.resumeFile.size,
-    //       data: base64Resume,
-    //       extractedText: extractedText,
-    //       uploadedDate: new Date().toISOString(),
-    //     };
-        
-    //     resumeText = extractedText;
-    //     console.log('📦 Resume uploaded:', applicationForm.resumeFile.name);
-    //     console.log('📝 Text extracted:', extractedText.length, 'characters');
-    //   } catch (error) {
-    //     console.error('❌ Error uploading resume:', error);
-    //     alert("Error uploading resume. Please try again.");
-    //     return;
-    //   }
-    // }
     if (applicationForm.resumeFile) {
   try {
     // Upload resume file to backend
@@ -926,7 +933,40 @@ REASON: [One positive sentence about what they have OR clear critical flaw for R
                 placeholder="Tell us why you're a great fit for this position..."
               />
             </div>
-
+                {/* Job Questions */}
+{jobQuestions.length > 0 && (
+  <div className="space-y-4 pt-2">
+    <div className="border-t pt-4">
+      <h3 className="font-semibold text-gray-900 mb-3">Application Questions</h3>
+      {jobQuestions.map((q: any) => (
+        <div key={q.id} className="space-y-1 mb-4">
+          <Label className="text-gray-900">
+            {q.question}
+            {q.isRequired && <span className="text-red-500 ml-1">*</span>}
+          </Label>
+          {q.questionType === 'YES_NO' ? (
+            <select
+              value={questionAnswers[q.id] || ''}
+              onChange={(e) => setQuestionAnswers({ ...questionAnswers, [q.id]: e.target.value })}
+              className="w-full h-10 px-3 border rounded-md bg-white text-gray-900 text-sm"
+            >
+              <option value="">Select an answer</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          ) : (
+            <textarea
+              value={questionAnswers[q.id] || ''}
+              onChange={(e) => setQuestionAnswers({ ...questionAnswers, [q.id]: e.target.value })}
+              className="w-full min-h-[80px] px-3 py-2 border rounded-md bg-white text-gray-900 text-sm"
+              placeholder="Type your answer here..."
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  </div>
+)}
             <div className="flex justify-end gap-3 pt-4 border-t">
               <Button variant="outline" onClick={() => setIsApplyDialogOpen(false)}>
                 Cancel

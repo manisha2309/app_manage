@@ -64,11 +64,28 @@ const extractTextFromPDF = async (file: File): Promise<string> => {
 };
 
 export default function ProfilePage() {
+  // const [profile, setProfile] = useState({
+  //   fullName: "",
+  //   email: "",
+  //   phone: "",
+  //   location: "",
+  //   currentTitle: "",
+  //   yearsOfExperience: "",
+  //   skills: [] as string[],
+  //   education: "",
+  //   university: "",
+  //   graduationYear: "",
+  //   about: "",
+  //   profilePicture: "",
+  //   resume: "",
+  //   resumeData: null as any,
+  // });
   const [profile, setProfile] = useState({
     fullName: "",
     email: "",
     phone: "",
     location: "",
+    linkedinUrl: "",
     currentTitle: "",
     yearsOfExperience: "",
     skills: [] as string[],
@@ -81,8 +98,12 @@ export default function ProfilePage() {
     resumeData: null as any,
   });
 
+  // const [resumeFile, setResumeFile] = useState<File | null>(null);
+  // const [profilePictureFile, setProfilePictureFile] = useState<File | null>(null);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
-  const [profilePictureFile, setProfilePictureFile] = useState<File | null>(null);
+const [profilePictureFile, setProfilePictureFile] = useState<File | null>(null);
+const [newSkill, setNewSkill] = useState("");
+const [showSkillInput, setShowSkillInput] = useState(false);
 
   // useEffect(() => {
   //   // Load profile from localStorage
@@ -120,8 +141,29 @@ export default function ProfilePage() {
     const profileKey = loggedInEmail ? `userProfile_${loggedInEmail}` : "userProfile";
     const savedProfile = localStorage.getItem(profileKey);
     
+    // if (savedProfile) {
+    //   setProfile(JSON.parse(savedProfile));
+    //   return;
+    // }
     if (savedProfile) {
-      setProfile(JSON.parse(savedProfile));
+      const parsed = JSON.parse(savedProfile);
+      setProfile({
+        fullName: parsed.fullName || "",
+        email: parsed.email || "",
+        phone: parsed.phone || "",
+        location: parsed.location || "",
+        linkedinUrl: parsed.linkedinUrl || "",
+        currentTitle: parsed.currentTitle || "",
+        yearsOfExperience: parsed.yearsOfExperience || "",
+        skills: parsed.skills || [],
+        education: parsed.education || "",
+        university: parsed.university || "",
+        graduationYear: parsed.graduationYear || "",
+        about: parsed.about || "",
+        profilePicture: parsed.profilePicture || "",
+        resume: parsed.resume || "",
+        resumeData: parsed.resumeData || null,
+      });
       return;
     }
     
@@ -224,16 +266,47 @@ export default function ProfilePage() {
     }
 
     // Handle profile picture upload
+    // if (profilePictureFile) {
+    //   try {
+    //     const base64Picture = await new Promise<string>((resolve, reject) => {
+    //       const reader = new FileReader();
+    //       reader.onload = () => resolve(reader.result as string);
+    //       reader.onerror = reject;
+    //       reader.readAsDataURL(profilePictureFile);
+    //     });
+
+    //     updatedProfile.profilePicture = base64Picture;
+    //   } catch (error) {
+    //     alert("Error uploading profile picture. Please try again.");
+    //     return;
+    //   }
+    // }
     if (profilePictureFile) {
       try {
-        const base64Picture = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(profilePictureFile);
+        const token = localStorage.getItem("token");
+        const formData = new FormData();
+        formData.append('photo', profilePictureFile);
+
+        const photoRes = await fetch('http://localhost:3001/api/upload/photo', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
         });
 
-        updatedProfile.profilePicture = base64Picture;
+        if (photoRes.ok) {
+          const photoData = await photoRes.json();
+          updatedProfile.profilePicture = photoData.url;
+          console.log('✅ Photo uploaded to backend:', photoData.url);
+        } else {
+          // fallback to base64
+          const base64Picture = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(profilePictureFile);
+          });
+          updatedProfile.profilePicture = base64Picture;
+        }
       } catch (error) {
         alert("Error uploading profile picture. Please try again.");
         return;
@@ -242,13 +315,54 @@ export default function ProfilePage() {
 
     // Save to localStorage
     // localStorage.setItem("userProfile", JSON.stringify(updatedProfile));
+//     const emailKey = updatedProfile.email || localStorage.getItem("registeredEmail") || "default";
+// localStorage.setItem(`userProfile_${emailKey}`, JSON.stringify(updatedProfile));
+// localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for backwards compat
+//     setProfile(updatedProfile);
+//     setResumeFile(null);
+//     setProfilePictureFile(null);
     const emailKey = updatedProfile.email || localStorage.getItem("registeredEmail") || "default";
 localStorage.setItem(`userProfile_${emailKey}`, JSON.stringify(updatedProfile));
-localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for backwards compat
-    setProfile(updatedProfile);
-    setResumeFile(null);
-    setProfilePictureFile(null);
-    
+localStorage.setItem("userProfile", JSON.stringify(updatedProfile));
+localStorage.setItem("registeredEmail", updatedProfile.email || "");
+localStorage.setItem("registeredName", updatedProfile.fullName || "");
+localStorage.setItem("registeredPhone", updatedProfile.phone || "");
+
+// Save to database
+const token = localStorage.getItem("token");
+if (token && token !== "admin-token-bypass") {
+  try {
+    const dbRes = await fetch("http://localhost:3001/api/auth/candidate/profile", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      // body: JSON.stringify({
+      //   fullName: updatedProfile.fullName,
+      //   phone: updatedProfile.phone || null,
+      //   linkedinUrl: updatedProfile.linkedinUrl || null,
+      // }),
+      body: JSON.stringify({
+        fullName: updatedProfile.fullName,
+        phone: updatedProfile.phone || null,
+        linkedinUrl: updatedProfile.linkedinUrl || null,
+        skills: updatedProfile.skills || [],
+      }),
+    });
+    if (dbRes.ok) {
+      console.log("✅ Profile saved to database");
+    } else {
+      console.error("❌ Database save failed:", await dbRes.text());
+    }
+  } catch (err) {
+    console.error("❌ Failed to save to database:", err);
+  }
+}
+
+setProfile(updatedProfile);
+setResumeFile(null);
+setProfilePictureFile(null);
     // Show success message
     let successMsg = "Profile saved successfully!";
     if (updatedProfile.resumeData) {
@@ -300,13 +414,35 @@ localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for
     }
   };
 
-  const addSkill = () => {
-    const skill = prompt("Enter a skill:");
-    if (skill && skill.trim()) {
-      setProfile({ ...profile, skills: [...profile.skills, skill.trim()] });
+  // const addSkill = () => {
+  //   const skill = prompt("Enter a skill:");
+  //   if (skill && skill.trim()) {
+  //     setProfile({ ...profile, skills: [...profile.skills, skill.trim()] });
+  //   }
+  // };
+  // const addSkill = () => {
+  //   const skill = prompt("Enter a skill:");
+  //   if (skill && skill.trim()) {
+  //     const trimmed = skill.trim();
+  //     if (profile.skills.map(s => s.toLowerCase()).includes(trimmed.toLowerCase())) {
+  //       alert(`"${trimmed}" is already added!`);
+  //       return;
+  //     }
+  //     setProfile({ ...profile, skills: [...profile.skills, trimmed] });
+  //   }
+  // };
+const addSkill = () => {
+    if (newSkill.trim()) {
+      const trimmed = newSkill.trim();
+      if (profile.skills.map(s => s.toLowerCase()).includes(trimmed.toLowerCase())) {
+        alert(`"${trimmed}" is already added!`);
+        return;
+      }
+      setProfile({ ...profile, skills: [...profile.skills, trimmed] });
+      setNewSkill("");
+      setShowSkillInput(false);
     }
   };
-
   const removeSkill = (skillToRemove: string) => {
     setProfile({ ...profile, skills: profile.skills.filter(s => s !== skillToRemove) });
   };
@@ -367,10 +503,40 @@ localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for
             <h1 className="text-3xl font-bold text-gray-900 mb-2">My Profile</h1>
             <p className="text-gray-600">Manage your personal information and resume</p>
           </div>
-          <Button onClick={handleSave} className="bg-teal-600 hover:bg-teal-700">
+          {/* <Button onClick={handleSave} className="bg-teal-600 hover:bg-teal-700">
             <Save className="h-4 w-4 mr-2" />
             Save Changes
-          </Button>
+          </Button> */}
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="border-red-500 text-red-500 hover:bg-red-50"
+              onClick={async () => {
+                if (confirm("Are you sure you want to delete your account? This cannot be undone.")) {
+                  try {
+                    const token = localStorage.getItem("token");
+                    const res = await fetch("http://localhost:3001/api/auth/candidate/account", {
+                      method: "DELETE",
+                      headers: { Authorization: `Bearer ${token}` },
+                    });
+                    if (res.ok) {
+                      localStorage.clear();
+                      alert("Your account has been deleted.");
+                      window.location.href = "/login";
+                    }
+                  } catch (err) {
+                    alert("Failed to delete account. Please try again.");
+                  }
+                }
+              }}
+            >
+              Delete Account
+            </Button>
+            <Button onClick={handleSave} className="bg-teal-600 hover:bg-teal-700">
+              <Save className="h-4 w-4 mr-2" />
+              Save Changes
+            </Button>
+          </div>
         </div>
 
         {/* Profile Picture */}
@@ -454,12 +620,28 @@ localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for
                   placeholder="e.g., +1 (555) 123-4567"
                 />
               </div>
+              {/* <div>
+                <Label>Location</Label>
+                <Input
+                  value={profile.location}
+                  onChange={(e) => setProfile({ ...profile, location: e.target.value })}
+                  placeholder="e.g., New York, NY"
+                />
+              </div> */}
               <div>
                 <Label>Location</Label>
                 <Input
                   value={profile.location}
                   onChange={(e) => setProfile({ ...profile, location: e.target.value })}
                   placeholder="e.g., New York, NY"
+                />
+              </div>
+              <div>
+                <Label>LinkedIn URL</Label>
+                <Input
+                  value={profile.linkedinUrl}
+                  onChange={(e) => setProfile({ ...profile, linkedinUrl: e.target.value })}
+                  placeholder="e.g., https://linkedin.com/in/yourname"
                 />
               </div>
             </div>
@@ -511,9 +693,11 @@ localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for
             </div>
             <div>
               <Label className="mb-2 block">Skills</Label>
-              <div className="flex flex-wrap gap-2">
-                {profile.skills.map((skill) => (
-                  <Badge key={skill} variant="secondary" className="flex items-center gap-1">
+              {/* <div className="flex flex-wrap gap-2">
+               
+                  {profile.skills.map((skill, index) => (
+  <Badge key={`${skill}-${index}`} variant="secondary"
+                  className="flex items-center gap-1">
                     {skill}
                     <X 
                       className="h-3 w-3 cursor-pointer hover:text-red-600" 
@@ -522,6 +706,37 @@ localStorage.setItem("userProfile", JSON.stringify(updatedProfile)); // keep for
                   </Badge>
                 ))}
                 <Button variant="outline" size="sm" onClick={addSkill}>+ Add Skill</Button>
+              </div> */}
+              <div className="flex flex-wrap gap-2 items-center">
+                {profile.skills.map((skill, index) => (
+                  <Badge key={`${skill}-${index}`} variant="secondary" className="flex items-center gap-1">
+                    {skill}
+                    <X
+                      className="h-3 w-3 cursor-pointer hover:text-red-600"
+                      onClick={() => removeSkill(skill)}
+                    />
+                  </Badge>
+                ))}
+                {showSkillInput ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newSkill}
+                      onChange={(e) => setNewSkill(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') addSkill();
+                        if (e.key === 'Escape') { setShowSkillInput(false); setNewSkill(""); }
+                      }}
+                      placeholder="Type skill, press Enter"
+                      className="border border-gray-300 rounded-md px-3 py-1 text-sm focus:outline-none focus:border-teal-500 w-48"
+                      autoFocus
+                    />
+                    <button onClick={addSkill} className="text-xs bg-teal-600 text-white px-3 py-1 rounded-md hover:bg-teal-700">Add</button>
+                    <button onClick={() => { setShowSkillInput(false); setNewSkill(""); }} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+                  </div>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => setShowSkillInput(true)}>+ Add Skill</Button>
+                )}
               </div>
             </div>
           </CardContent>
