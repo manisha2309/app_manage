@@ -312,29 +312,111 @@ try {
     setShowStorageWarning(false);
   };
 
-  const handleApplyClick = async(job: any) => {
-    setSelectedJob(job);
+  // const handleApplyClick = async(job: any) => {
+  //   setSelectedJob(job);
     
-    // Pre-fill form with profile data if available
-    const userProfile = localStorage.getItem("userProfile");
-    if (userProfile) {
-      const profile = JSON.parse(userProfile);
-      console.log('📋 Pre-filling application with profile data');
-      console.log('- Profile resume:', profile.resume);
-      console.log('- Profile resumeData exists:', !!profile.resumeData);
-      console.log('- Profile resume text length:', profile.resumeData?.extractedText?.length || 0);
+  //   // Pre-fill form with profile data if available
+  //   const userProfile = localStorage.getItem("userProfile");
+  //   if (userProfile) {
+  //     const profile = JSON.parse(userProfile);
+  //     console.log('📋 Pre-filling application with profile data');
+  //     console.log('- Profile resume:', profile.resume);
+  //     console.log('- Profile resumeData exists:', !!profile.resumeData);
+  //     console.log('- Profile resume text length:', profile.resumeData?.extractedText?.length || 0);
       
-      setApplicationForm({
-        fullName: profile.fullName || "",
-        email: profile.email || "",
-        phone: profile.phone || "",
-        resume: profile.resume || "",
-        resumeFile: null,
-        coverLetter: "",
-        experience: profile.yearsOfExperience || "",
-        currentLocation: profile.location || "",
-      });
+  //     setApplicationForm({
+  //       fullName: profile.fullName || "",
+  //       email: profile.email || "",
+  //       phone: profile.phone || "",
+  //       resume: profile.resume || "",
+  //       resumeFile: null,
+  //       coverLetter: "",
+  //       experience: profile.yearsOfExperience || "",
+  //       currentLocation: profile.location || "",
+  //     });
+  //   }
+  const handleApplyClick = async (job: any) => {
+    setSelectedJob(job);
+
+    const loggedInEmail = localStorage.getItem("registeredEmail") || "";
+    const profileKey = loggedInEmail ? `userProfile_${loggedInEmail}` : "userProfile";
+
+    const savedProfile = localStorage.getItem(profileKey);
+    const genericProfile = localStorage.getItem("userProfile");
+    const regName  = localStorage.getItem("registeredName") || "";
+    const regEmail = loggedInEmail;
+    const regPhone = localStorage.getItem("registeredPhone") || "";
+
+    let fillData = {
+      fullName: "",
+      email: "",
+      phone: "",
+      resume: "",
+      resumeData: null as any,
+      experience: "",
+      currentLocation: "",
+    };
+
+    if (savedProfile) {
+      const p = JSON.parse(savedProfile);
+      fillData = {
+        fullName: p.fullName || regName,
+        email: p.email || regEmail,
+        phone: p.phone || regPhone,
+        resume: p.resume || "",
+        resumeData: p.resumeData || null,
+        experience: p.yearsOfExperience || "",
+        currentLocation: p.location || "",
+      };
+    } else if (genericProfile) {
+      const p = JSON.parse(genericProfile);
+      fillData = {
+        fullName: p.fullName || regName,
+        email: p.email || regEmail,
+        phone: p.phone || regPhone,
+        resume: p.resume || "",
+        resumeData: p.resumeData || null,
+        experience: p.yearsOfExperience || "",
+        currentLocation: p.location || "",
+      };
+    } else {
+      fillData.fullName = regName;
+      fillData.email    = regEmail;
+      fillData.phone    = regPhone;
+
+      try {
+        const token = localStorage.getItem("token");
+        if (token && token !== "admin-token-bypass") {
+          const meRes = await fetch("http://localhost:3001/api/auth/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (meRes.ok) {
+            const me = await meRes.json();
+            fillData.fullName = me.fullName || regName;
+            fillData.email    = me.email    || regEmail;
+            fillData.phone    = me.phone    || regPhone;
+            localStorage.setItem("registeredName",  fillData.fullName);
+            localStorage.setItem("registeredEmail", fillData.email);
+            localStorage.setItem("registeredPhone", fillData.phone || "");
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch profile from backend, using local data");
+      }
     }
+
+    setApplicationForm({
+      fullName:        fillData.fullName,
+      email:           fillData.email,
+      phone:           fillData.phone,
+      resume:          fillData.resume,
+      resumeFile:      null,
+      coverLetter:     "",
+      experience:      fillData.experience,
+      currentLocation: fillData.currentLocation,
+    });
+
+    // Load questions for this job
     // Load questions for this job
 try {
   const res = await fetch(`http://localhost:3001/api/jobs/${job.id}/questions`);
@@ -374,16 +456,37 @@ if (jobQuestions.length > 0 && Object.keys(questionAnswers).length > 0) {
 
     if (answers.length > 0) {
       // Get the application ID from the saved application
-      const allApps = await storageService.loadApplications();
-      const savedApp = allApps[allApps.length - 1];
+      // const allApps = await storageService.loadApplications();
+      // const savedApp = allApps[allApps.length - 1];
       
+      // if (savedApp?.id) {
+      //   await fetch(`http://localhost:3001/api/applications/${savedApp.id}/answers`, {
+      //     method: 'POST',
+      //     headers: { 'Content-Type': 'application/json' },
+      //     body: JSON.stringify({ answers }),
+      //   });
+      //   console.log('✅ Answers saved successfully');
+      // }
+      const allApps = await storageService.loadApplications();
+      const savedApp = allApps.find((a: any) =>
+        (a.email === applicationData.email || 
+         a.applicantName === applicationData.applicantName) &&
+        a.jobId === applicationData.jobId
+      );
+
+      console.log('📋 Found app for answers:', savedApp?.id);
+
       if (savedApp?.id) {
-        await fetch(`http://localhost:3001/api/applications/${savedApp.id}/answers`, {
+        const answerResponse = await fetch(`http://localhost:3001/api/applications/${savedApp.id}/answers`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ answers }),
         });
-        console.log('✅ Answers saved successfully');
+        if (answerResponse.ok) {
+          console.log('✅ Answers saved and scored successfully');
+        } else {
+          console.error('❌ Failed to save answers:', answerResponse.status);
+        }
       }
     }
   } catch (err) {

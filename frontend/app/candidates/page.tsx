@@ -1042,48 +1042,75 @@ try {
       alert("Failed to schedule interview. Please try again.");
     }
   };
-const handleDeleteCandidate = async (candidateId: any) => {
-    if (confirm("Are you sure you want to delete this candidate?")) {
-      try {
-        const token = localStorage.getItem("token");
-        const candidate = candidates.find(c => c.id === candidateId);
+// const handleDeleteCandidate = async (candidateId: any) => {
+//     if (confirm("Are you sure you want to delete this candidate?")) {
+//       try {
+//         const token = localStorage.getItem("token");
+//         const candidate = candidates.find(c => c.id === candidateId);
         
-        if (candidate?.email) {
-          // First delete all their applications
-          const res = await fetch(`http://localhost:3001/api/applications`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const allApps = await res.json();
-          const candidateApps = allApps.filter((a: any) => 
-            a.applicant?.email === candidate.email
-          );
+//         if (candidate?.email) {
+//           // First delete all their applications
+//           const res = await fetch(`http://localhost:3001/api/applications`, {
+//             headers: { Authorization: `Bearer ${token}` },
+//           });
+//           const allApps = await res.json();
+//           const candidateApps = allApps.filter((a: any) => 
+//             a.applicant?.email === candidate.email
+//           );
 
-          // Delete each application
-          for (const app of candidateApps) {
-            await fetch(`http://localhost:3001/api/applications/${app.id}`, {
-              method: 'DELETE',
-              headers: { Authorization: `Bearer ${token}` },
-            });
-          }
+//           // Delete each application
+//           for (const app of candidateApps) {
+//             await fetch(`http://localhost:3001/api/applications/${app.id}`, {
+//               method: 'DELETE',
+//               headers: { Authorization: `Bearer ${token}` },
+//             });
+//           }
 
-          // Soft delete the candidate
-          await fetch(`http://localhost:3001/api/applications/candidate/${candidateApps[0]?.applicantId}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${token}` },
-          });
+//           // Soft delete the candidate
+//           await fetch(`http://localhost:3001/api/applications/candidate/${candidateApps[0]?.applicantId}`, {
+//             method: 'DELETE',
+//             headers: { Authorization: `Bearer ${token}` },
+//           });
           
-          console.log('✅ Candidate and applications deleted');
-        }
-      } catch (err) {
-        console.error('Failed to delete:', err);
+//           console.log('✅ Candidate and applications deleted');
+//         }
+//       } catch (err) {
+//         console.error('Failed to delete:', err);
+//       }
+
+//       const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+//       setCandidates(updatedCandidates);
+//       await storageService.saveApplications(updatedCandidates);
+//     }
+//   };
+const handleDeleteCandidate = async (candidateId: any) => {
+  if (confirm("Are you sure you want to delete this candidate?")) {
+    try {
+      const token = localStorage.getItem("token");
+
+      const res = await fetch(`http://localhost:3001/api/auth/candidate/${candidateId}/delete`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert("Failed to delete candidate: " + (err.message || "Unknown error"));
+        return;
       }
 
-      const updatedCandidates = candidates.filter(c => c.id !== candidateId);
-      setCandidates(updatedCandidates);
-      await storageService.saveApplications(updatedCandidates);
+      console.log('✅ Candidate deleted from database');
+    } catch (err) {
+      console.error('Failed to delete:', err);
+      alert("Failed to delete candidate. Please try again.");
+      return;
     }
-  };
 
+    const updatedCandidates = candidates.filter(c => c.id !== candidateId);
+    setCandidates(updatedCandidates);
+    await storageService.saveApplications(updatedCandidates);
+  }
+};
 const handleDownloadResume = (candidate: any) => {
   if (candidate.resumeData && candidate.resumeData.data) {
     const link = document.createElement('a');

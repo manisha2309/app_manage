@@ -89,43 +89,55 @@ router.get('/job/:jobId', authenticate, async (req, res) => {
 });
 
 // GET /api/applications/:id
+// GET /api/applications/:id
 router.get('/:id', authenticate, async (req, res) => {
   try {
-    // const application = await prisma.application.findFirst({
-    //   where: { id: req.params.id, deletedAt: null },
-    //   include: {
-    //     candidate: true,
-    //     job: {
-    //       include: {
-    //         department: true,
-    //         skills: { include: { skill: true } },
-    //       },
-    //     },
-    //     interviews: true,
-    //   },
-    // });
-const application = await prisma.application.findFirst({
-  where: { id: req.params.id },
-  include: {
-    job: {
+    const application = await prisma.application.findFirst({
+      where: { id: req.params.id, deletedAt: null },
       include: {
-        questions: true,
-      }
-    },
-  },
-});
+        candidate: true,
+        job: {
+          include: {
+            department: true,
+            skills: { include: { skill: true } },
+          },
+        },
+        interviews: true,
+        answers: { include: { question: true } },
+      },
+    });
 
-console.log('📋 Application found:', application?.id);
-console.log('📋 Job found:', application?.job?.title);
-console.log('📋 Questions to score:', questionsAndAnswers.length);
     if (!application) return res.status(404).json({ message: 'Application not found' });
-
     res.json(formatApplication(application));
   } catch (err) {
     console.error('Get application error:', err);
     res.status(500).json({ message: 'Failed to fetch application' });
   }
 });
+// router.get('/:id', authenticate, async (req, res) => {
+//   try {
+// const application = await prisma.application.findFirst({
+//   where: { id: req.params.id },
+//   include: {
+//     job: {
+//       include: {
+//         questions: true,
+//       }
+//     },
+//   },
+// });
+
+// console.log('📋 Application found:', application?.id);
+// console.log('📋 Job found:', application?.job?.title);
+// console.log('📋 Questions to score:', questionsAndAnswers.length);
+//     if (!application) return res.status(404).json({ message: 'Application not found' });
+
+//     res.json(formatApplication(application));
+//   } catch (err) {
+//     console.error('Get application error:', err);
+//     res.status(500).json({ message: 'Failed to fetch application' });
+//   }
+// });
 
 // POST /api/applications
 router.post('/', async (req, res) => {
